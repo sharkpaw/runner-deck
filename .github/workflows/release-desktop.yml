@@ -58,7 +58,8 @@ jobs:
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # The team is printed in every app it signs, so it need not be a secret.
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID || '83J44NL7FG' }}
         run: |
           # Without a certificate the build stays ad hoc signed. Tauri reads a set but empty variable as a value.
           for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do

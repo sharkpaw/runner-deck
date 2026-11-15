@@ -37,7 +37,8 @@ its `latest.json`. Publishing needs the `TAURI_SIGNING_PRIVATE_KEY` repository s
 means installed apps can no longer update.
 
 `APPLE_CERTIFICATE` (the `.p12` in base64) and `APPLE_CERTIFICATE_PASSWORD` sign the build with a
-Developer ID. `APPLE_ID`, `APPLE_PASSWORD` (an app-specific password) and `APPLE_TEAM_ID` also notarize it.
+Developer ID. `APPLE_ID` and `APPLE_PASSWORD` (an app-specific password) also notarize it; the team defaults to
+`83J44NL7FG`, and an `APPLE_TEAM_ID` secret overrides it.
 
 ## Build
 
