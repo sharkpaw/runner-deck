@@ -269,7 +269,7 @@ func syncFleet(ctx context.Context, call mcp.Caller, origin, credential string, 
 	if err != nil {
 		return err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != 200 {
 		return errors.New("sync rejected")
 	}
@@ -294,9 +294,13 @@ func runFleet(ctx context.Context, e *echo.Echo) {
 		pollFleet(ctx, e, os.Getenv("RUNNER_DECK_HUB"), os.Getenv("RUNNER_DECK_DEVICE_TOKEN"))
 		return
 	}
+	readFleetLinks(ctx, e, os.Stdin)
+}
+
+func readFleetLinks(ctx context.Context, e *echo.Echo, input io.Reader) {
 	// The desktop sends a new credential or an unlink over an inherited pipe.
 	// Nothing is exposed to the web UI or the environment of a workflow job.
-	scan := bufio.NewScanner(os.Stdin)
+	scan := bufio.NewScanner(input)
 	var stop context.CancelFunc
 	for scan.Scan() {
 		if stop != nil {

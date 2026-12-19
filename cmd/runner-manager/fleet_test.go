@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -127,5 +129,127 @@ func TestFleetOnlyExistingIdleRunners(t *testing.T) {
 		if permitted([]fleetRunner{{Name: "mac", Running: true}}, fleetAction{Runner: name, Action: "stop"}) {
 			t.Fatal(name)
 		}
+	}
+}
+
+func TestFleetUnavailableAndFailedWrites(t *testing.T) {
+	t.Setenv("BASIC_AUTH_PASSWORD", rand.Text())
+	dir := t.TempDir()
+	file := filepath.Join(dir, "devices.json")
+	if err := os.WriteFile(file, []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	h := newFleet(file)
+	e := echo.New()
+	h.register(e)
+	check := func(method, path, body string, want int) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		e.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
+		if w.Code != want {
+			t.Fatalf("%s %s: got %d, want %d", method, path, w.Code, want)
+		}
+	}
+	const base = "/api/devices"
+	check("GET", base, "", 503)
+	h.devices = make(map[string]*fleetDevice)
+	check("POST", base, `{"name":"  "}`, 400)
+	check("PUT", base+"/absent", `{"name":"new"}`, 404)
+	check("DELETE", base+"/absent", "", 404)
+	check("POST", base+"/absent/action", "{", 400)
+	check("POST", base+"/absent/action", "{}", 404)
+	// A directory cannot be replaced by the atomic JSON file.
+	h.path = dir
+	check("POST", base, `{"name":"studio"}`, 500)
+	if len(h.devices) != 0 {
+		t.Fatal("failed enrollment was retained")
+	}
+	h.devices["a"] = &fleetDevice{ID: "a", Name: "original"}
+	check("PUT", base+"/a", `{"name":"new"}`, 500)
+	check("DELETE", base+"/a", "", 500)
+	if d := h.devices["a"]; d == nil || d.Name != "original" {
+		t.Fatal("write failure changed inventory")
+	}
+	h.path = ""
+	check("POST", base, `{"name":"studio"}`, 201)
+	for len(h.devices) < 256 {
+		id := rand.Text()
+		h.devices[id] = &fleetDevice{ID: id}
+	}
+	check("POST", base, `{"name":"extra"}`, 409)
+}
+
+func TestFleetRejectsInvalidResponses(t *testing.T) {
+	for _, test := range []struct {
+		code int
+		body string
+	}{
+		{401, "{}"}, {200, "{"}, {200, `{"runner":"unknown","action":"start"}`},
+		{200, `{"runner":"ios","action":"start","until":"2000-01-01T00:00:00Z"}`},
+	} {
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(test.code)
+			_, _ = w.Write([]byte(test.body))
+		}))
+		local := func(_ context.Context, method, path string, _ []byte) (int, []byte, error) {
+			if method != "GET" || path != "/api/runners" {
+				t.Fatal("unexpected local action")
+			}
+			return 200, []byte(`{"runners":[{"name":"ios","status":"installed"}]}`), nil
+		}
+		err := syncFleet(t.Context(), local, server.URL, rand.Text(), server.Client())
+		server.Close()
+		if err == nil {
+			t.Fatalf("accepted invalid response %d %q", test.code, test.body)
+		}
+	}
+}
+
+func TestDesktopFleetLinkLifecycle(t *testing.T) {
+	// A missing local inventory must never trigger outbound traffic. Cancellation
+	// should interrupt the eight-second wait when the pipe changes or closes.
+	e := echo.New()
+	first := make(chan context.Context, 2)
+	e.GET("/api/runners", func(c echo.Context) error {
+		first <- c.Request().Context()
+		return c.NoContent(http.StatusServiceUnavailable)
+	})
+	r, w := io.Pipe()
+	defer func() { _ = w.Close(); _ = r.Close() }()
+	done := make(chan struct{})
+	go func() { defer close(done); readFleetLinks(t.Context(), e, r) }()
+	send := func() {
+		t.Helper()
+		if err := json.NewEncoder(w).Encode(map[string]string{"origin": "https://hub.example", "token": rand.Text()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect := func() {
+		t.Helper()
+		select {
+		case ctx := <-first:
+			select {
+			case <-ctx.Done():
+			case <-time.After(3 * time.Second):
+				t.Fatal("poll not cancelled")
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("poll not started")
+		}
+	}
+	send()
+	if _, err := io.WriteString(w, "{}\n"); err != nil {
+		t.Fatal(err)
+	}
+	expect()
+	send()
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	expect()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("reader blocked after EOF")
 	}
 }
