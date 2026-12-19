@@ -6,9 +6,11 @@ that means Xcode and iOS builds. The same window can also open the panel of any 
 ## Connections
 
 Start without an account to open the local Manager, or enter the HTTPS address of an existing
-Runner Deck server and sign in. Both panels can stay open in separate windows. Use Cmd+K to
-return to Connections or Cmd+1 for the local panel. “Add this Mac as a runner” opens the local
-GitHub registration form. Pairing a computer is separate from registering a GitHub runner.
+Runner Deck server and sign in. The server replaces Connections in the main window and reopens
+on launch. Cmd+K returns to Connections. Cmd+1 opens the local panel alongside the server.
+In Quick Add, choose **Add runner on this Mac** (Cmd+Shift+N) before entering registration
+details. This opens a separate local form and keeps the server panel open. The original form
+still installs on the server. Pairing a computer is separate from registering a GitHub runner.
 
 The local Manager binds to loopback. Its random password lasts only for the current process.
 The server list lives in `~/.runner-deck/desktop.json`. An optional `~/.runner-deck/server-url.txt`
@@ -21,7 +23,7 @@ OAuth-enabled servers open a browser for sign-in. Older panels use their own log
    directory persistent. Existing servers without the Devices page need this update first.
 2. Sign in to the central panel, open **Devices**, name the computer and generate a pairing
    code. Keep it private. It expires after ten minutes and can only be exchanged once.
-3. On that Mac, expand **Pair this Mac with a server**, verify the HTTPS origin, enter the
+3. On that Mac, press Cmd+K and expand **Pair this Mac with a server**, verify the HTTPS origin, enter the
    code and allow management. The device credential stays in the macOS Keychain. The Manager
    receives it through a private pipe. One Mac can share with one central Manager at a time.
 4. Repeat for other Macs. Open the same central panel on any authorised computer. The server's

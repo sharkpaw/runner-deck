@@ -95,7 +95,7 @@ pub fn install(app: &AppHandle, tr: bool) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_menu_event(move |app, event| match event.id().as_ref() {
-            "tray_open" => crate::open_local_in_background(app),
+            "tray_open" => crate::show_main(app),
             "tray_list" => crate::show_connections(app),
             "tray_toggle" => crate::toggle_runners(app),
             "tray_update" => crate::updater::check_now(app),

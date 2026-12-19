@@ -43,7 +43,7 @@ pub struct Store {
 }
 
 fn default_last() -> String {
-    "local".to_string()
+    "connections".to_string()
 }
 
 fn random_hex(bytes: usize) -> Result<String, String> {
@@ -114,6 +114,13 @@ impl Store {
         fs::create_dir_all(dir.join("config")).map_err(|e| e.to_string())?;
         fs::create_dir_all(dir.join("runners")).map_err(|e| e.to_string())?;
         let mut store = Self::read_file(&dir)?;
+        // 0.2.1 left "local" in place even after opening a server. Only migrate an unambiguous choice.
+        if store.last == "local" {
+            store.last = match store.servers.as_slice() {
+                [server] => server.id.clone(),
+                _ => default_last(),
+            };
+        }
         store.dir = dir;
         store.vault = Some(vault);
         store.settle_password()?;
@@ -181,6 +188,19 @@ impl Store {
             fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
         }
         Ok(())
+    }
+
+    pub fn startup_server(&self) -> Option<tauri::Url> {
+        let server = self.servers.iter().find(|s| s.id == self.last)?;
+        tauri::Url::parse(&normalize_url(&server.url).ok()?).ok()
+    }
+
+    pub fn remember(&mut self, id: &str) -> Result<(), String> {
+        if id != "connections" && !self.servers.iter().any(|s| s.id == id) {
+            return Err("unknown server".into());
+        }
+        self.last = id.to_owned();
+        self.save()
     }
 
     pub fn add_server(&mut self, name: &str, url: &str) -> Result<Server, String> {
@@ -263,6 +283,28 @@ mod tests {
 
     fn file_text(dir: &Path) -> String {
         fs::read_to_string(dir.join("desktop.json")).unwrap()
+    }
+
+    #[test]
+    fn restores_the_selected_panel_even_with_cookie_only_login() {
+        let dir = temp_dir("restore");
+        let load = || Store::load_from(dir.clone(), Arc::new(Memory::default())).unwrap();
+        let mut store = load();
+        let first = store.add_server("", "https://one.example").unwrap();
+        assert!(load().startup_server().is_none());
+        store.last = "local".into();
+        store.save().unwrap();
+        let mut store = load();
+        assert_eq!(store.startup_server().unwrap().as_str(), first.url);
+        let second = store.add_server("", "https://two.example").unwrap();
+        store.remember(&second.id).unwrap();
+        assert_eq!(load().startup_server().unwrap().as_str(), second.url);
+        store.remove_server(&second.id).unwrap();
+        assert!(load().startup_server().is_none());
+        store.remember(&first.id).unwrap();
+        store.remember("connections").unwrap();
+        assert!(load().startup_server().is_none());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
