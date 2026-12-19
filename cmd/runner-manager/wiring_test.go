@@ -193,6 +193,7 @@ func TestRegisterRoutes_AllEndpointsPresent(t *testing.T) {
 		"GET /api/runners",
 		"GET /api/runners/:name",
 		"POST /api/runners",
+		"POST /api/runners/:name/register",
 		"GET /api/runner-precheck",
 		"GET /api/runner-rows",
 		"GET /api/system",

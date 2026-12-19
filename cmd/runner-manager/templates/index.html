@@ -128,7 +128,7 @@
       <label>{{index .T "form.target_label"}}</label>
       <input name="target" id="addFormTarget" required placeholder="{{index .T "form.target_placeholder"}}">
       <label>{{index .T "form.labels_label"}}</label>
-      <input name="labelsStr" id="addFormLabelsStr" placeholder="{{index .T "form.labels_placeholder"}}">
+      <input name="labelsStr" id="addFormLabelsStr" placeholder="{{if .Desktop}}ios, xcode{{else}}{{index .T "form.labels_placeholder"}}{{end}}">
       <label>{{index .T "form.token_label"}}</label>
       <input name="registration_token" id="addFormToken" type="password" placeholder="{{index .T "form.token_placeholder"}}">
       <div>
@@ -380,6 +380,22 @@
 
   <div id="toastWrap" class="toast-wrap" aria-live="polite"></div>
 
+  <dialog id="registerDialog" class="modal" aria-labelledby="registerTitle">
+    <form id="registerForm" method="dialog">
+      <div class="modal-header"><h3 id="registerTitle">{{index .T "btn.register"}}</h3></div>
+      <div class="modal-body">
+        <div class="row" id="registerIdentity"></div>
+        <label for="registerToken">{{index .T "api.registration_token_required"}}</label>
+        <input type="password" id="registerToken" required autocomplete="off" autofocus>
+        <div id="registerError" role="alert" class="reg-err"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="submit" class="btn-confirm">{{index .T "btn.register"}}</button>
+        <button type="button" id="registerCancel" class="modal-close">{{index .T "confirm.cancel"}}</button>
+      </div>
+    </form>
+  </dialog>
+
   <div id="confirmModal" class="modal-overlay">
     <div class="modal" style="max-width: 520px" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
       <div class="modal-header">
@@ -450,6 +466,11 @@
           </td>
           <td class="path">{{.InstallDir}}</td>
           <td class="col-actions">
+            {{if and $.Registering (index $.Registering .Name)}}
+              <span role="status">{{index $.T "msg.registering"}}</span>
+            {{else if and (not .Running) (or (eq .Status "new") (eq .Status "missing"))}}
+              <button type="button" class="btn-register btn-edit-primary" data-name="{{.Name}}" data-target="{{.Target}}">{{index $.T "btn.register"}}</button>
+            {{end}}
             {{if and (eq .Status "installed") (not .Running)}}<button type="button" class="btn-start" data-name="{{.Name}}" title="{{index $.T "btn.start_title"}}">{{index $.T "btn.start"}}</button>{{end}}
             {{if .Running}}<button type="button" class="btn-stop" data-name="{{.Name}}" title="{{index $.T "btn.stop_title"}}">{{index $.T "btn.stop"}}</button>{{end}}
             {{if eq .Status "unknown"}}

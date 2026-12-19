@@ -145,6 +145,10 @@ form button:hover { opacity: 0.9; }
   max-height: 90vh;
   overflow: auto;
 }
+#registerDialog { padding: 0; color: var(--text); max-width: min(460px, 94vw); }
+#registerDialog::backdrop { background: rgba(0, 0, 0, .45); }
+#registerIdentity { overflow-wrap: anywhere; font-weight: 600; }
+#registerError:not(:empty) { display: block; margin-top: 12px; }
 .modal-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
 .modal-header h3 { margin: 0; font-size: 1rem; }
 .modal-body { padding: 20px; }
