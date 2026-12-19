@@ -178,6 +178,9 @@ Celles-ci n'ont pas d'équivalent dans le fichier de configuration :
 |---|---|---|
 | `BASIC_AUTH_PASSWORD` | La définir active l'authentification Basic | vide (pas d'auth) |
 | `PUBLIC_URL` | Adresse par laquelle les clients joignent ce Manager, pour OAuth et MCP ; vide utilise ce que signale le proxy | vide |
+| `RUNNER_DECK_HUB` | Origine HTTPS du Manager central pour un ordinateur associé | vide |
+| `RUNNER_DECK_DEVICE_TOKEN` | Identifiant confidentiel de l’appareil à fournir comme secret de service après association | vide |
+| `RUNNER_DECK_LINK_PIPE` | L’application de bureau définit 1 pour transmettre les données via stdin. Laisser vide en mode autonome | vide |
 | `BASIC_AUTH_USER` | Nom d'utilisateur Basic Auth | `admin` |
 | `TRUSTED_ORIGINS` | Origines exemptées du contrôle intersites, séparées par des virgules ; voir [4. Sécurité et validation](#4-sécurité-et-validation) | vide |
 | `LOG_LEVEL` | `trace` / `debug` / `info` / `warn` / `error` | `info` |

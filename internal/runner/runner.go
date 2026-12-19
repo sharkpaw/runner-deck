@@ -316,6 +316,27 @@ func isProcessRunning(installDir string) bool {
 	return runnerproc.Running(installDir)
 }
 
+// macOS may return the old name of a removed working directory. Never
+// recreate that directory or mount a replacement at the same path.
+func resolveRunnerPath(path string) (string, error) {
+	if filepath.IsAbs(path) {
+		return filepath.Clean(path), nil
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	named, err := os.Stat(cwd)
+	if err != nil {
+		return "", err
+	}
+	current, err := os.Stat(".")
+	if err != nil || !os.SameFile(named, current) {
+		return "", os.ErrInvalid
+	}
+	return filepath.Join(cwd, path), nil
+}
+
 // EnsureRunnerDir ensures the runner directory exists and returns its path; it must be under base_path (prevents path traversal)
 func EnsureRunnerDir(cfg *config.Config, name, subPath string) (string, error) {
 	dir := subPath
@@ -326,15 +347,11 @@ func EnsureRunnerDir(cfg *config.Config, name, subPath string) (string, error) {
 	if strings.Contains(dir, "..") || filepath.IsAbs(dir) {
 		dir = name
 	}
-	baseAbs, err := filepath.Abs(cfg.Runners.BasePath)
+	baseAbs, err := resolveRunnerPath(cfg.Runners.BasePath)
 	if err != nil {
-		baseAbs = cfg.Runners.BasePath
+		return "", err
 	}
 	abs := filepath.Join(baseAbs, dir)
-	abs, err = filepath.Abs(abs)
-	if err != nil {
-		abs = filepath.Join(baseAbs, dir)
-	}
 	// Ensure the install directory is under base_path
 	rel, err := filepath.Rel(baseAbs, abs)
 	if err != nil || strings.HasPrefix(rel, "..") || rel == ".." {

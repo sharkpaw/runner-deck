@@ -177,6 +177,9 @@ mkdir -p config && cp config.yaml.example config/config.yaml
 |---|---|---|
 | `BASIC_AUTH_PASSWORD` | 设了就启用 Basic Auth | 空（不鉴权） |
 | `PUBLIC_URL` | 客户端访问此 Manager 的地址，用于 OAuth 和 MCP；留空则使用代理报告的地址 | 空 |
+| `RUNNER_DECK_HUB` | 配对计算机使用的中央 Manager 的 HTTPS 源地址 | 空 |
+| `RUNNER_DECK_DEVICE_TOKEN` | 配对后以服务密钥形式提供的设备凭据，请保密 | 空 |
+| `RUNNER_DECK_LINK_PIPE` | 桌面应用将其设为 1，通过 stdin 传递配对信息。独立部署时请勿设置 | 空 |
 | `BASIC_AUTH_USER` | Basic Auth 用户名 | `admin` |
 | `TRUSTED_ORIGINS` | 免除跨站检查的来源，逗号分隔；见[四、安全与校验](#四安全与校验) | 空 |
 | `LOG_LEVEL` | `trace` / `debug` / `info` / `warn` / `error` | `info` |
