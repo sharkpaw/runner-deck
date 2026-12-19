@@ -109,6 +109,8 @@ func TestWatcher_RecordsStateChangesOOMAndJobs(t *testing.T) {
 		return nil, errors.New("unexpected " + args[0])
 	})
 	w := NewWatcher(writeWatchConfig(t, true))
+	// Keep the fixture job recent so idle cleanup cannot race this event sequence.
+	w.now = func() time.Time { return time.Date(2026, 11, 4, 10, 4, 0, 0, time.UTC) }
 	w.started = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	ctx := context.Background()
 

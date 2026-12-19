@@ -1,6 +1,9 @@
 (function () {
   const TEXT = {
     "tr": {
+      "computer": "Bilgisayar adı",
+      "authorize": "Runner’ları paylaş ve yönetime izin ver",
+      "consent": "Sunucudaki yöneticiler bu Mac’in runner adlarını, depolarını ve durumlarını görebilir, runner’ları başlatıp durdurabilir.",
       "connections": "Bağlantılar",
       "address": "Panel adresi",
       "remove": "Kaldır",
@@ -26,6 +29,9 @@
       "keychain_failed": "Anahtar Zinciri erişimine izin verin ve yeni kod oluşturun."
     },
     "en": {
+      "computer": "Computer name",
+      "authorize": "Share runners and allow management",
+      "consent": "Server administrators can see runner names, repositories and status on this Mac and start or stop runners.",
       "connections": "Connections",
       "address": "Panel address",
       "remove": "Remove",
@@ -51,6 +57,9 @@
       "keychain_failed": "Allow Keychain access and create a new code."
     },
     "de": {
+      "computer": "Computername",
+      "authorize": "Runner teilen und Verwaltung erlauben",
+      "consent": "Serveradministratoren sehen Namen, Repositorys und Status und können Runner starten und stoppen.",
       "connections": "Verbindungen",
       "address": "Panel-Adresse",
       "remove": "Entfernen",
@@ -76,6 +85,9 @@
       "keychain_failed": "Schlüsselbundzugriff erlauben."
     },
     "fr": {
+      "computer": "Nom de l’ordinateur",
+      "authorize": "Partager et autoriser la gestion",
+      "consent": "Les administrateurs peuvent voir les noms, dépôts et états des runners et les démarrer et les arrêter.",
       "connections": "Connexions",
       "address": "Adresse du panneau",
       "remove": "Retirer",
@@ -101,6 +113,9 @@
       "keychain_failed": "Autorisez le trousseau."
     },
     "zh": {
+      "computer": "电脑名称",
+      "authorize": "共享运行器并允许管理",
+      "consent": "服务器管理员可查看运行器名称、仓库和状态，并启动和停止运行器。",
       "connections": "连接",
       "address": "面板地址",
       "remove": "移除",
@@ -126,6 +141,9 @@
       "keychain_failed": "允许访问钥匙串。"
     },
     "ko": {
+      "computer": "컴퓨터 이름",
+      "authorize": "러너 공유 및 관리 허용",
+      "consent": "서버 관리자가 러너 이름, 저장소, 상태를 보고 러너를 시작하고 중지할 수 있습니다.",
       "connections": "연결",
       "address": "패널 주소",
       "remove": "제거",
@@ -151,6 +169,9 @@
       "keychain_failed": "키체인 접근을 허용하세요."
     },
     "ja": {
+      "computer": "コンピュータ名",
+      "authorize": "ランナーを共有して管理を許可",
+      "consent": "サーバー管理者はランナー名、リポジトリ、状態を確認し、起動と停止ができます。",
       "connections": "接続",
       "address": "パネルのアドレス",
       "remove": "削除",
@@ -200,15 +221,23 @@
   }
 
   const connect = id => invoke('open_server', { id });
+  let current;
   async function load() {
-    const { servers, suggested_url, paired } = await invoke('connections');
-    if (!$('url').value) $('url').value = suggested_url || servers[0]?.url || '';
+    const { servers, suggested_url, paired, active } = await invoke('connections');
+    current = active;
+    $('enroll').hidden = Boolean(paired || !active || !active.startsWith('https://'));
+    $('currentHost').textContent = active ? new URL(active).host : '';
+    if (!$('url').value) $('url').value = active || suggested_url || servers[0]?.url || '';
     $('hub').value = $('url').value;
     $('pair').hidden = Boolean(paired);
     $('linked').hidden = !paired;
     $('linkHelp').hidden = Boolean(paired);
     $('pairedHost').textContent = paired || '';
-    if (paired) $('link').open = true;
+    if (paired || location.hash === '#pair') $('link').open = true;
+    if (location.hash === '#pair') {
+      $('link').scrollIntoView({block:'start'});
+      if (!$('enroll').hidden) $('computer').focus();
+    }
     $('saved').hidden = !servers.length;
     $('list').replaceChildren();
     for (const server of servers) {
@@ -231,6 +260,16 @@
     }
   }
 
+  $('enroll').onsubmit = event => {
+    event.preventDefault();
+    run($('enroll').querySelector('button'), async () => {
+      const url = current;
+      await invoke('pair_current', {url, name: $('computer').value.trim()});
+      const id = await invoke('add_server', {name:'', url});
+      await load();
+      await connect(id);
+    });
+  };
   $('link').ontoggle = () => { if ($('link').open) $('hub').value = $('url').value; };
   $('pair').onsubmit = event => {
     event.preventDefault();

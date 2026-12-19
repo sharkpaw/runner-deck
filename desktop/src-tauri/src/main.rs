@@ -44,6 +44,7 @@ struct Connections {
     servers: Vec<ServerView>,
     suggested_url: Option<String>,
     paired: Option<String>,
+    active: Option<String>,
 }
 
 fn main_window(app: &AppHandle) -> Result<WebviewWindow, String> {
@@ -61,6 +62,7 @@ fn connections(state: tauri::State<AppState>) -> Connections {
     let store = state.store.lock().unwrap();
     Connections {
         paired,
+        active: store.startup_server().map(|u| u.to_string()),
         servers: store
             .servers
             .iter()
@@ -73,7 +75,7 @@ fn connections(state: tauri::State<AppState>) -> Connections {
 
 #[tauri::command(async)]
 fn open_local(app: AppHandle, add: Option<bool>) -> Result<(), String> {
-    workspace::local(&app, add.unwrap_or(false), true, true)
+    workspace::local(&app, add.unwrap_or(false), true)
 }
 
 // Can wait minutes for the person to sign in, so it runs off the main thread.
@@ -198,7 +200,7 @@ fn open_local_in_background(app: &AppHandle, add: bool) {
     show_main(app);
     let app = app.clone();
     std::thread::spawn(move || {
-        if let Err(error) = workspace::local(&app, add, false, !add) {
+        if let Err(error) = workspace::local(&app, add, false) {
             eprintln!("Cannot open local Manager: {error}");
             show_connections(&app);
         }
@@ -252,7 +254,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .paste()
         .select_all()
         .build()?;
-    let local = MenuItem::with_id(app, "local", t("Bu Bilgisayar", "This Computer"), true, Some("CmdOrCtrl+1"))?;
+    let local = MenuItem::with_id(app, "local", t("Runner’lar", "Runners"), true, Some("CmdOrCtrl+1"))?;
     let add = MenuItem::with_id(app, "add_local", t("Bu Mac’e Runner Ekle", "Add Runner on This Mac"), true, Some("CmdOrCtrl+Shift+N"))?;
     let list = MenuItem::with_id(app, "list", t("Bağlantılar", "Connections"), true, Some("CmdOrCtrl+K"))?;
     let reload = MenuItem::with_id(app, "reload", t("Yenile", "Reload"), true, Some("CmdOrCtrl+R"))?;
@@ -345,7 +347,7 @@ fn main() {
             Some(vec![HIDDEN_ARG]),
         ))
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![link::pair_device, link::unpair_device, connections, open_local, open_server, add_server, remove_server, quit_confirmed, stop_confirmed])
+        .invoke_handler(tauri::generate_handler![link::pair_device, link::pair_current, link::unpair_device, connections, open_local, open_server, add_server, remove_server, quit_confirmed, stop_confirmed])
         .on_page_load(|webview, payload| {
             if payload.event() != PageLoadEvent::Finished {
                 return;

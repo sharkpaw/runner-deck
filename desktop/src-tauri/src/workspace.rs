@@ -10,7 +10,6 @@ use tauri::{AppHandle, Manager as _, Url, Webview, WebviewWindow};
 pub struct Workspace {
     pub after_login: AtomicBool,
     add: AtomicBool,
-    mac_only: AtomicBool,
     generation: AtomicUsize,
 }
 
@@ -18,7 +17,7 @@ fn local_url(port: u16) -> Url {
     Url::parse(&format!("http://127.0.0.1:{port}/")).unwrap()
 }
 
-pub fn local(app: &AppHandle, add: bool, guest: bool, mac_only: bool) -> Result<(), String> {
+pub fn local(app: &AppHandle, add: bool, guest: bool) -> Result<(), String> {
     let state = app.state::<AppState>();
     state.manager.ensure_started()?;
     state.manager.wait_ready()?;
@@ -40,11 +39,10 @@ pub fn local(app: &AppHandle, add: bool, guest: bool, mac_only: bool) -> Result<
         let script = if add {
             "window.rdAdd?.()"
         } else {
-            "window.rdScope?.('mac')"
+            "window.rdRunners?.()"
         };
         window.eval(script).map_err(|e| e.to_string())?;
     } else {
-        state.workspace.mac_only.store(mac_only, SeqCst);
         state.workspace.add.store(add, SeqCst);
         window.navigate(target).map_err(|e| e.to_string())?;
     }
@@ -67,48 +65,89 @@ struct Inventory {
     runners: Vec<Summary>,
 }
 
-fn list(window: &WebviewWindow, server: &Url) -> Result<Vec<Summary>, &'static str> {
-    let endpoint = server.join("/api/runners").map_err(|_| "offline")?;
-    // Use the app's own session only on the exact selected host. No redirects or
-    // cookie forwarding to the local Manager, and no credentials in the JS payload.
-    let session = window
+#[derive(Serialize, Deserialize)]
+struct Computer {
+    id: String,
+    name: String,
+    online: bool,
+    paired: bool,
+    runners: Option<Vec<Summary>>,
+}
+
+pub fn session(window: &WebviewWindow, endpoint: &Url) -> Option<String> {
+    window
         .cookies_for_url(endpoint.clone())
-        .map_err(|_| "offline")?
+        .ok()?
         .into_iter()
         .find(|c| {
             c.name() == "runner_deck_session"
                 && c.domain() == endpoint.host_str()
                 && c.path() == Some("/")
-        });
-    let agent = ureq::Agent::config_builder()
+        })
+        .map(|c| format!("runner_deck_session={}", c.value()))
+}
+
+pub fn client() -> ureq::Agent {
+    ureq::Agent::config_builder()
         .max_redirects(0)
         .http_status_as_error(false)
         .timeout_global(Some(Duration::from_secs(10)))
         .build()
-        .new_agent();
+        .new_agent()
+}
+
+fn get<T: serde::de::DeserializeOwned>(
+    window: &WebviewWindow,
+    server: &Url,
+    path: &str,
+) -> Result<T, &'static str> {
+    let endpoint = server.join(path).map_err(|_| "offline")?;
+    let agent = client();
+    let session = session(window, &endpoint);
     let mut request = agent
         .get(endpoint.as_str())
         .header("Accept", "application/json");
     if let Some(cookie) = session {
-        request = request.header("Cookie", &format!("runner_deck_session={}", cookie.value()));
+        request = request.header("Cookie", &cookie);
     }
     let mut response = request.call().map_err(|_| "offline")?;
     match response.status().as_u16() {
-        200 => response
-            .body_mut()
-            .read_json::<Inventory>()
-            .map(|data| data.runners)
-            .map_err(|_| "offline"),
+        200 => response.body_mut().read_json::<T>().map_err(|_| "offline"),
         301..=303 | 307 | 308 | 401 | 403 => Err("login"),
         _ => Err("offline"),
     }
 }
 
+// The native rows already cover the current Mac. Runner names may repeat across machines.
+fn separate(
+    mut devices: Vec<Computer>,
+    current: Option<String>,
+) -> (Vec<Computer>, Option<String>) {
+    let mut name = None;
+    devices.retain(|d| {
+        if !d.paired {
+            return false;
+        }
+        if Some(&d.id) == current.as_ref() {
+            name = Some(d.name.clone());
+            return false;
+        }
+        true
+    });
+    (devices, name)
+}
+
 fn refresh(app: &AppHandle, window: &WebviewWindow, server: &Url, local: &Url) {
     let state = app.state::<AppState>();
     let generation = state.workspace.generation.load(SeqCst);
-    let data = match list(window, server) {
-        Ok(rows) => serde_json::json!({"rows":rows}),
+    let data = match get::<Inventory>(window, server, "/api/runners") {
+        Ok(inventory) => {
+            let current = state.link.id_for(server);
+            let devices = get::<Vec<Computer>>(window, server, "/api/devices");
+            let available = devices.is_ok();
+            let (others, name) = separate(devices.unwrap_or_default(), current);
+            serde_json::json!({"rows":inventory.runners, "devices":others,"name":name,"available":available})
+        }
         Err(error) => serde_json::json!({"error":error}),
     };
     if generation == state.workspace.generation.load(SeqCst)
@@ -149,13 +188,18 @@ pub fn navigation(app: &AppHandle, url: &Url) -> bool {
         }
         match action.as_str() {
             "connections" => show_connections(&app),
+            "pair" if ours => {
+                let mut url = crate::connections_url();
+                url.set_fragment(Some("pair"));
+                let _ = window.navigate(url);
+            }
             "guest" if !ours && current.path() == "/login" => {
-                if local(&app, false, true, true).is_err() {
+                if local(&app, false, true).is_err() {
                     show_connections(&app);
                 }
             }
-            "all" | "mac" | "add-mac" if !ours => {
-                if local(&app, action == "add-mac", false, action == "mac").is_err() {
+            "all" | "add-mac" if !ours => {
+                if local(&app, action == "add-mac", false).is_err() {
                     let _ = window.eval("window.rdUnavailable?.()");
                 }
             }
@@ -219,7 +263,7 @@ pub fn loaded(view: &Webview, url: &Url) {
     let panel = url.path() == "/";
     let options = serde_json::json!({
         "local": ours,
-        "macOnly": ours && panel && state.workspace.mac_only.swap(false, SeqCst),
+        "paired": ours && active.as_ref().is_some_and(|s| state.link.id_for(s).is_some()),
         "host": active.and_then(|s| s.host_str().map(str::to_owned)),
         "add": panel && state.workspace.add.swap(false, SeqCst),
         "overview": remote && panel && state.workspace.after_login.swap(false, SeqCst),
@@ -230,6 +274,19 @@ pub fn loaded(view: &Webview, url: &Url) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn device_identity_survives_renames_and_duplicate_runner_names() {
+        let devices:Vec<Computer>=serde_json::from_value(serde_json::json!([
+            {"id":"a","name":"Studio","online":true,"paired":true,"runners":[{"name":"ios","target":"org","status":"installed","running":true}]},
+            {"id":"b","name":"Laptop","online":false,"paired":true,"runners":[{"name":"ios","target":"org","status":"installed","running":false}]},
+            {"id":"c","name":"Waiting","online":false,"paired":false,"runners":null}
+        ])).unwrap();
+        let (others, name) = separate(devices, Some("a".into()));
+        assert_eq!(name.as_deref(), Some("Studio"));
+        assert_eq!(others.len(), 1);
+        assert_eq!(others[0].id, "b");
+    }
 
     #[test]
     fn only_summary_fields_cross_into_the_table() {

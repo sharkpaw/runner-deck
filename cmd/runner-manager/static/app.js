@@ -911,7 +911,7 @@ function readRows() {
   return Array.prototype.map.call(document.querySelectorAll('tr[data-name]'), function(tr) {
     return {
       tr: tr,
-      name: (tr.dataset.name || '').toLowerCase(),
+      name: [tr.dataset.name, tr.dataset.machine].filter(Boolean).join(' ').toLowerCase(),
       target: (tr.dataset.target || '').toLowerCase(),
       status: tr.dataset.status || '',
       running: tr.dataset.running === '1',
@@ -1573,9 +1573,91 @@ document.getElementById('modalStopBtnFooter').addEventListener('click', function
       b.disabled = true;
       try { await run(); }
       catch (_) { showToast(t('fleet.failed'), 'err'); }
-      finally { b.disabled = false; loadDevices(); }
+      finally {
+        if (location.hash === '#devices') loadDevices();
+        else await refreshDevicesInTable();
+        b.disabled = false;
+      }
     };
     return b;
+  }
+
+  function deviceAction(d, r) {
+    const button = deviceButton(r.running ? t('btn.stop') : t('btn.start'), async () => {
+      if (r.running && !await confirmDialog(t('fleet.stop') + ' ' + d.name + ' / ' + r.name)) return;
+      await fleetRequest('/' + encodeURIComponent(d.id) + '/action', 'POST', {runner:r.name, action:r.running ? 'stop' : 'start'});
+      showToast(t('fleet.queued'), 'success');
+    });
+    button.disabled = !d.online || d.pending || r.github_busy || (!r.running && r.status !== 'installed');
+    return button;
+  }
+
+  // One table and one set of filters. These rows never enter the local action dispatcher.
+  const linkedRows = el('deviceRows');
+  const hub = linkedRows.dataset.hub === 'true';
+  let tableTurn = 0;
+  function updateEmpty() {
+    const empty = runnerRowsBody.querySelector('tr:not([data-name]):not(#noMatchRow)');
+    if (empty) empty.hidden = linkedRows.childElementCount > 0;
+  }
+
+  function renderInventory(devices, manage) {
+    const rows = document.createDocumentFragment();
+    const docker = runnerRowsBody.closest('table').querySelectorAll('thead th').length === 7;
+    for (const d of devices) {
+      if (!d.paired) continue;
+      for (const r of d.runners || []) {
+        const tr = node('tr', '');
+        const state = d.online && ['installed','missing','new'].includes(r.status) ? r.status : 'unknown';
+        Object.assign(tr.dataset, {name:r.name, target:r.target, machine:d.name, status:state,
+          running:d.online && r.running ? '1' : '0', offline:d.online ? '0' : '1'});
+        const name = node('td',r.name);
+        name.append(node('span', d.name, 'machine-tag'));
+        const status = node('td','','col-status');
+        status.append(node('span', d.online ? t('status.' + state) : t('fleet.offline'), 'badge ' + state));
+        if (d.online && r.running) status.append(node('span',t('badge.running'),'badge running'));
+        if (d.online && r.github_busy) status.append(node('span',t('badge.busy'),'badge busy'));
+        tr.append(name, node('td',r.target), status);
+        if (docker) tr.append(node('td','—'));
+        const github = r.registered_on_github == null ? '—' : t(r.registered_on_github ? 'github.yes' : 'github.no');
+        const actions = node('td','','col-actions');
+        actions.append(manage ? manage(d, r) : deviceAction(d, r));
+        tr.append(node('td',github),node('td','—','path'),actions);
+        rows.append(tr);
+      }
+    }
+    linkedRows.replaceChildren(rows);
+    updateEmpty();
+    applyFilter();
+  }
+  window.rdRenderInventory = renderInventory;
+  function tagHub() {
+    for (const row of runnerRowsBody.querySelectorAll('tr[data-name]')) {
+      row.dataset.machine = location.hostname;
+      if (!row.querySelector('.machine-tag')) row.cells[0].append(node('span',location.hostname,'machine-tag'));
+    }
+  }
+  async function refreshDevicesInTable() {
+    if (!hub) return;
+    const turn = ++tableTurn;
+    try {
+      const data = await fleetRequest('');
+      if (turn === tableTurn) renderInventory(data);
+    } catch (_) {
+      if (turn !== tableTurn) return;
+      renderInventory([]);
+      refreshStatusEl.textContent = t('fleet.failed');
+      refreshStatusEl.className = 'refresh-status err';
+    }
+  }
+  if (hub) {
+    tagHub();
+    refreshDevicesInTable();
+    new MutationObserver(() => {
+      tagHub();
+      updateEmpty();
+      refreshDevicesInTable();
+    }).observe(runnerRowsBody,{childList:true});
   }
 
   async function loadDevices() {
@@ -1590,23 +1672,43 @@ document.getElementById('modalStopBtnFooter').addEventListener('click', function
         const head = node('div', '', 'fleet-row');
         const state = d.online ? t('fleet.online') : d.expired ? t('fleet.expired') : d.paired ? t('fleet.offline') : t('fleet.waiting');
         head.append(node('strong', d.name), node('span', [d.platform, state].filter(Boolean).join(' · ')));
+        const rename = node('form', '', 'fleet-row');
+        rename.style.display = 'none';
+        const input = node('input','');
+        input.value = d.name;
+        input.maxLength = 64;
+        input.required = true;
+        input.setAttribute('aria-label', t('fleet.name'));
+        const save = node('button', t('modal.btn_save'));
+        rename.append(input, save);
+        rename.onsubmit = async event => {
+          event.preventDefault();
+          save.disabled = true;
+          try {
+            await fleetRequest('/' + encodeURIComponent(d.id), 'PUT', {name:input.value.trim()});
+            await loadDevices();
+            refreshDevicesInTable();
+          } catch (_) { showToast(t('fleet.failed'), 'err'); }
+          finally { save.disabled = false; }
+        };
+        const edit = node('button', t('btn.edit'), 'btn-neutral');
+        edit.type = 'button';
+        edit.onclick = () => {
+          rename.style.display = rename.style.display === 'none' ? 'flex' : 'none';
+          if (rename.style.display === 'flex') input.select();
+        };
+        head.append(edit);
         head.append(deviceButton(t('fleet.unlink'), async () => {
           if (!await confirmDialog(t('confirm_remove').replace('{{name}}',d.name))) return;
           await fleetRequest('/' + d.id, 'DELETE');
           if (el('pairResult').value.startsWith(d.id + '.')) clearPair();
         }));
-        card.append(head);
+        card.append(head, rename);
         (d.runners || []).forEach(r => {
           const row = node('div', '', 'fleet-row');
           row.append(node('span', [r.name, r.target].filter(Boolean).join(' · ')),
             node('span', r.github_busy ? t('badge.busy') : r.running ? t('system.status_online') : t('system.status_offline')));
-          const button = deviceButton(r.running ? t('btn.stop') : t('btn.start'), async () => {
-            if (r.running && !await confirmDialog(t('fleet.stop') + ' ' + d.name + ' / ' + r.name)) return;
-            await fleetRequest('/' + d.id + '/action', 'POST', { runner:r.name, action:r.running ? 'stop' : 'start' });
-            showToast(t('fleet.queued'), 'success');
-          });
-          button.disabled = !d.online || d.pending || r.github_busy || (!r.running && r.status !== 'installed');
-          row.append(button);
+          row.append(deviceAction(d, r));
           card.append(row);
         });
         if (d.paired && el('pairResult').value.startsWith(d.id + '.')) clearPair();
@@ -1646,8 +1748,11 @@ document.getElementById('modalStopBtnFooter').addEventListener('click', function
     clearInterval(devicesTimer);
     if (view === 'devices') {
       loadDevices();
-      devicesTimer = setInterval(loadDevices, 8000);
+      devicesTimer = setInterval(() => {
+        if (!el('deviceList').querySelector('form[style*="flex"]')) loadDevices();
+      }, 8000);
     } else clearPair();
+    if (view === 'runners' && devicesTimer) refreshDevicesInTable();
     el('viewRunners').hidden = view !== 'runners';
     el('viewSystem').hidden = view !== 'system';
     el('viewEvents').hidden = view !== 'events';

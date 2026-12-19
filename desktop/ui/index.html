@@ -34,6 +34,13 @@
     <section id="saved" hidden><h2 data-t="saved"></h2><ul id="list"></ul></section>
     <details id="link">
       <summary data-t="share"></summary>
+      <form id="enroll" hidden>
+        <strong id="currentHost"></strong>
+        <label for="computer" data-t="computer"></label>
+        <input id="computer" required maxlength="64" autocomplete="off">
+        <p data-t="consent"></p>
+        <button class="primary" type="submit" data-t="authorize"></button>
+      </form>
       <p id="linkHelp" data-t="linkHelp"></p>
       <form id="pair">
         <label for="hub" data-t="address"></label>

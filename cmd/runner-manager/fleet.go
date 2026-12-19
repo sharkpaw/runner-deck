@@ -100,6 +100,7 @@ func (h *fleetHub) register(e *echo.Echo) {
 	}
 	e.GET("/api/devices", h.list, guard)
 	e.POST("/api/devices", h.add, guard)
+	e.PUT("/api/devices/:id", h.rename, guard)
 	e.DELETE("/api/devices/:id", h.remove, guard)
 	e.POST("/api/devices/:id/action", h.queue, guard)
 	e.POST("/api/device-sync", h.syncDevice, guard)
@@ -140,6 +141,28 @@ func (h *fleetHub) add(c echo.Context) error {
 	}
 	return c.JSON(201, map[string]string{"pair": id + "." + key})
 }
+func (h *fleetHub) rename(c echo.Context) error {
+	var req struct {
+		Name string `json:"name"`
+	}
+	if json.NewDecoder(io.LimitReader(c.Request().Body, 1024)).Decode(&req) != nil || strings.TrimSpace(req.Name) == "" || len(req.Name) > 100 {
+		return echo.NewHTTPError(400)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	d := h.devices[c.Param("id")]
+	if d == nil {
+		return echo.NewHTTPError(404)
+	}
+	old := d.Name
+	d.Name = strings.TrimSpace(req.Name)
+	if h.save() != nil {
+		d.Name = old
+		return echo.NewHTTPError(500)
+	}
+	return c.NoContent(204)
+}
+
 func (h *fleetHub) remove(c echo.Context) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()

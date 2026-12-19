@@ -356,6 +356,7 @@ func viewData(c echo.Context) (map[string]any, error) {
 	tjson, _ := json.Marshal(T)
 	return map[string]any{
 		"Runners":      list,
+		"Desktop":      os.Getenv("RUNNER_DECK_LINK_PIPE") == "1",
 		"Config":       cfg,
 		"T":            T,
 		"Lang":         lang,

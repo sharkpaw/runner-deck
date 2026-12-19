@@ -512,3 +512,10 @@ form button:hover, .btn-parse:hover { background: var(--accent-strong); opacity:
 .fleet-row input { min-width:0; }
 #pairHelp:not([hidden]) { display:grid; gap:8px; }
 @media (max-width:700px) { .fleet-row { grid-template-columns:1fr; gap:6px; } }
+
+.machine-tag { display:inline-block; margin:3px 0 3px 7px; padding:2px 7px; border-radius:6px; font-size:11px; font-weight:500; color:var(--accent); background:color-mix(in srgb,var(--accent) 10%,transparent); overflow-wrap:anywhere; vertical-align:middle; }
+.machine-tag.here { color:var(--text); background:var(--surface-3); }
+#deviceRows tr[data-offline="1"] td { color:var(--muted); }
+#deviceRows td:first-child { overflow-wrap:anywhere; }
+#runnerRowsBody tr[hidden] { display:none; }
+.fleet-row input { max-width:240px; }

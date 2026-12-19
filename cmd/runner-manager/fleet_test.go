@@ -66,6 +66,13 @@ func TestFleetPairAndControl(t *testing.T) {
 	e = setup()
 	id, _, _ := strings.Cut(token, ".")
 	target := list + "/" + id
+	request("PUT", target, `{"name":"new"}`, "", 401)
+	request("PUT", target, `{"name":"  "}`, "admin", 400)
+	request("PUT", target, `{"name":"Studio Mac"}`, "admin", 204)
+	e = setup()
+	if hub.devices[id].Name != "Studio Mac" {
+		t.Fatal("device rename lost")
+	}
 	start := `{"runner":"ios","action":"start"}`
 	request("POST", target+"/action", start, "admin", 409)
 	server := httptest.NewTLSServer(e)

@@ -177,6 +177,7 @@ func TestRegisterRoutes_AllEndpointsPresent(t *testing.T) {
 		"GET /health",
 		"GET /api/devices",
 		"POST /api/devices",
+		"PUT /api/devices/:id",
 		"DELETE /api/devices/:id",
 		"POST /api/devices/:id/action",
 		"POST /api/device-sync",

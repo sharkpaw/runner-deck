@@ -1,15 +1,15 @@
-({local, host, add, overview, macOnly}) => {
+({local, host, add, overview, paired}) => {
   if (document.getElementById('rdBar')) return;
   const words = {
-    tr: ['Tümü', 'Bu Mac', 'Sunucu', 'Kurulum yeri', 'Bağlantılar', 'Giriş yapmadan devam et', 'Sunucuya giriş yap', 'Yönet', 'Sunucuya ulaşılamıyor', 'Hedefi değiştirirseniz girdiğiniz bilgiler silinecek. Devam edilsin mi?', 'Mac yöneticisi açılamadı'],
-    en: ['All', 'This Mac', 'Server', 'Install on', 'Connections', 'Continue without signing in', 'Sign in to server', 'Manage', 'Server unavailable', 'Switching clears the form. Continue?', 'Local Manager unavailable'],
-    fr: ['Tous', 'Ce Mac', 'Serveur', 'Installer sur', 'Connexions', 'Continuer sans se connecter', 'Se connecter au serveur', 'Gérer', 'Serveur indisponible', 'Le formulaire sera effacé. Continuer ?', 'Gestionnaire local indisponible'],
-    de: ['Alle', 'Dieser Mac', 'Server', 'Installieren auf', 'Verbindungen', 'Ohne Anmeldung fortfahren', 'Am Server anmelden', 'Verwalten', 'Server nicht erreichbar', 'Formular leeren und wechseln?', 'Lokaler Manager nicht verfügbar'],
-    zh: ['全部', '此 Mac', '服务器', '安装位置', '连接', '不登录继续', '登录服务器', '管理', '服务器不可用', '切换将清空表单，继续吗？', '本地管理器不可用'],
-    ko: ['전체', '이 Mac', '서버', '설치 위치', '연결', '로그인 없이 계속', '서버 로그인', '관리', '서버에 연결할 수 없습니다', '입력 내용이 지워집니다. 계속할까요?', '로컬 관리자에 연결할 수 없습니다'],
-    ja: ['すべて', 'この Mac', 'サーバー', 'インストール先', '接続', 'ログインせずに続ける', 'サーバーにログイン', '管理', 'サーバーに接続できません', '入力内容が消えます。続けますか？', 'ローカル管理画面を開けません']
+    tr: ['Runner’lar', 'Bu Mac', 'Bu Mac’i bağla', 'Kurulum yeri', 'Bağlantılar', 'Giriş yapmadan devam et', 'Sunucuya giriş yap', 'Yönet', 'Sunucuya ulaşılamıyor', 'Hedefi değiştirirseniz girdiğiniz bilgiler silinecek. Devam edilsin mi?', 'Mac yöneticisi açılamadı'],
+    en: ['Runners', 'This Mac', 'Link this Mac', 'Install on', 'Connections', 'Continue without signing in', 'Sign in to server', 'Manage', 'Server unavailable', 'Switching clears the form. Continue?', 'Local Manager unavailable'],
+    fr: ['Runners', 'Ce Mac', 'Associer ce Mac', 'Installer sur', 'Connexions', 'Continuer sans se connecter', 'Se connecter au serveur', 'Gérer', 'Serveur indisponible', 'Le formulaire sera effacé. Continuer ?', 'Gestionnaire local indisponible'],
+    de: ['Runner', 'Dieser Mac', 'Diesen Mac verbinden', 'Installieren auf', 'Verbindungen', 'Ohne Anmeldung fortfahren', 'Am Server anmelden', 'Verwalten', 'Server nicht erreichbar', 'Formular leeren und wechseln?', 'Lokaler Manager nicht verfügbar'],
+    zh: ['运行器', '此 Mac', '连接此 Mac', '安装位置', '连接', '不登录继续', '登录服务器', '管理', '服务器不可用', '切换将清空表单，继续吗？', '本地管理器不可用'],
+    ko: ['러너', '이 Mac', '이 Mac 연결', '설치 위치', '연결', '로그인 없이 계속', '서버 로그인', '관리', '서버에 연결할 수 없습니다', '입력 내용이 지워집니다. 계속할까요?', '로컬 관리자에 연결할 수 없습니다'],
+    ja: ['ランナー', 'この Mac', 'この Mac を接続', 'インストール先', '接続', 'ログインせずに続ける', 'サーバーにログイン', '管理', 'サーバーに接続できません', '入力内容が消えます。続けますか？', 'ローカル管理画面を開けません']
   };
-  const [all, mac, server, install, connections, guest, login, manage, offline, discard, unavailable] =
+  const [runners, mac, link, install, connections, guest, login, manage, offline, discard, unavailable] =
     words[document.documentElement.lang.split('-')[0]] || words.en;
   const el = (tag, text, cls) => {
     const node = document.createElement(tag);
@@ -36,25 +36,22 @@
   if (!body) return;
   const style = el('style');
   style.textContent = [
-    '#rdBar,.rdOptions,.rdTarget{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
-    '#rdBar{margin:0 0 16px;gap:12px}',
-    '.rdOptions{border:1px solid var(--border);border-radius:9px;padding:3px;background:var(--card);gap:2px}',
-    '.rdOptions button{border:none;font-size:13px;color:var(--text-2);padding:0 12px;font-weight:500}',
-    '.rdOptions button[aria-pressed=true]{color:white;background:var(--accent)}',
+    '#rdBar,.rdTarget{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px}',
     '#rdHost{font-size:12px;color:var(--muted);overflow-wrap:anywhere;flex:1}',
-    '.rdSource{display:block;font-size:11px;margin-top:3px;font-weight:500;color:var(--accent)}',
-    '.rdTarget{margin:0 0 16px;font-weight:500;font-size:13px}',
-    '#rdBar button:focus-visible,.rdTarget button:focus-visible{outline:2px solid var(--accent)}'
+    '.rdTarget{font-size:13px;font-weight:500}',
+    '.rdTarget select{max-width:100%;width:auto;padding:4px 8px;font-size:13px}'
   ].join('\n');
   document.head.append(style);
   const bar = el('div');
   bar.id = 'rdBar';
   document.querySelector('.content main').prepend(bar);
-  const scopes = el('div', '', 'rdOptions');
-  const note = el('span', host || mac);
+  const note = el('span', '');
   note.id = 'rdHost';
   note.setAttribute('role','status');
-  bar.append(scopes, note, button(host ? connections : login, () => go('connections')));
+  bar.append(note);
+  if (local && host && !paired) bar.append(button(link, () => ready() && go('pair')));
+  if (!local) bar.append(button('← ' + runners, () => ready() && go('all')));
+  bar.append(button(host ? connections : login, () => ready() && go('connections')));
   const form = document.getElementById('addForm');
   const command = document.getElementById('githubCommandInput');
   const ready = () => {
@@ -71,107 +68,67 @@
   };
   window.rdAdd = focusAdd;
   window.rdUnavailable = () => { note.textContent = unavailable; };
-  const groupButton = (label, active, run) => {
-    const b = button(label, run);
-    b.setAttribute('aria-pressed', String(active));
-    return b;
-  };
-  const target = el('div', install, 'rdTarget');
-  const choices = el('div', '', 'rdOptions');
-  target.append(choices);
-  form?.closest('.card')?.querySelector('h2')?.after(target);
-  choices.append(groupButton(mac, local, () => local ? focusAdd() : ready() && go('add-mac')));
-  if (host) choices.append(groupButton(server, !local, () => !local ? focusAdd() : ready() && go('add-server')));
+  // A single list. Only the registration form needs a destination.
+  const choices = el('select', '', 'lang-select');
+  const here = el('option', mac);
+  here.value = 'local';
+  choices.append(here);
+  if (host) {
+    const target = el('label', install, 'rdTarget');
+    const there = el('option', host);
+    there.value = 'remote';
+    choices.append(there);
+    choices.value = local ? 'local' : 'remote';
+    choices.onchange = () => {
+      choices.value = local ? 'local' : 'remote';
+      if (ready()) go(local ? 'add-server' : 'add-mac');
+    };
+    target.append(choices);
+    form?.closest('.card')?.querySelector('h2')?.after(target);
+  }
   if (add) focusAdd();
-  const annotate = () => {
-    for (const cell of body.querySelectorAll('tr[data-name] > td:first-child')) {
-      if (!cell.querySelector('.rdSource')) cell.append(el('span', local ? mac : server, 'rdSource'));
-    }
-  };
-  annotate();
-  if (local) {
-    // The embedded Manager has no user-facing account. Login and pairing belong to Connections.
-    document.querySelector('.sidebar-logout')?.remove();
-    if (!host) document.querySelectorAll('[data-view="sessions"],[data-view="devices"]').forEach(n => n.remove());
-    if (host) {
-      for (const name of ['devices','sessions']) {
-        const nav = document.querySelector('[data-view="' + name + '"]');
-        if (!nav) continue;
-        nav.hidden = false;
-        nav.removeAttribute('data-view');
-        nav.href = '/.runner-deck/' + name;
-      }
-    }
-  }
-  if (!host) {
-    window.rdScope = () => document.querySelector('[data-view="runners"]')?.click();
-    scopes.append(groupButton(mac, true, window.rdScope));
-    note.textContent = '';
-    new MutationObserver(annotate).observe(body, {childList:true});
-    return;
-  }
-
-  const allBtn = groupButton(all, local, () => local ? window.rdScope('all') : ready() && go('all'));
-  const macBtn = groupButton(mac, false, () => local ? window.rdScope('mac') : ready() && go('mac'));
-  const serverBtn = groupButton(server, !local, () => local ? ready() && go('server') : document.querySelector('[data-view="runners"]')?.click());
-  scopes.append(allBtn, macBtn, serverBtn);
+  window.rdRunners = () => document.querySelector('[data-view="runners"]')?.click();
   if (!local) {
-    new MutationObserver(annotate).observe(body, {childList:true});
     if (overview) go('all');
     return;
   }
 
-  // Keep remote rows outside the local Manager's event delegation and name checks.
-  const remote = el('tbody');
-  remote.id = 'rdServerRows';
-  body.after(remote);
-  let result = null;
-  let combined = true;
-  const translated = key => window.__I18N?.[key] || key;
-  function render() {
-    const fragment = document.createDocumentFragment();
-    note.textContent = host;
-    if (combined && result?.error) note.textContent += ' · ' + (result.error === 'login' ? login : offline);
-    if (combined && result?.rows) {
-      const count = body.querySelectorAll('tr[data-name]').length;
-      note.textContent += '   ·   ' + mac + ' (' + count + ')   ·   ' + server + ' (' + result.rows.length + ')';
-    }
-    const rows = combined ? result?.rows || [] : [];
-    for (const r of rows) {
-      const tr = el('tr');
-      Object.assign(tr.dataset, {name:r.name, target:r.target, status:r.status, running:r.running ? '1' : '0'});
-      const name = el('td', r.name);
-      name.append(el('span', server, 'rdSource'));
-      const status = el('td', '', 'col-status');
-      const state = ['installed','new','missing','unknown'].includes(r.status) ? r.status : 'unknown';
-      status.append(el('span', translated('status.' + state), 'badge ' + state));
-      if (r.running) status.append(el('span', translated('badge.running'), 'badge running'));
-      if (r.github_busy) status.append(el('span', translated('badge.busy'), 'badge busy'));
-      const reg = r.registered_on_github == null ? '—' : translated(r.registered_on_github ? 'github.yes' : 'github.no');
-      const actions = el('td', '', 'col-actions');
-      actions.append(button(manage, () => ready() && go('server')));
-      tr.append(name, el('td', r.target), status, el('td', reg), el('td', '—', 'path'), actions);
-      fragment.append(tr);
-    }
-    remote.replaceChildren(fragment);
-    const empty = body.querySelector('tr:not([data-name]):not(#noMatchRow)');
-    if (empty) empty.hidden = rows.length > 0;
-    window.applyFilter?.();
+  document.querySelector('.sidebar-logout')?.remove();
+  for (const key of ['devices','sessions']) {
+    const nav = document.querySelector('[data-view="' + key + '"]');
+    if (!nav) continue;
+    if (!host) { nav.remove(); continue; }
+    nav.removeAttribute('data-view');
+    nav.href = '/.runner-deck/' + key;
   }
-  window.rdInventory = data => { result = data; render(); };
-  window.rdScope = scope => {
-    document.querySelector('[data-view="runners"]')?.click();
-    combined = scope === 'all';
-    allBtn.setAttribute('aria-pressed', String(combined));
-    macBtn.setAttribute('aria-pressed', String(!combined));
-    render();
-    if (combined) go('inventory');
+  let deviceName = '';
+  const annotate = () => {
+    for (const tr of body.querySelectorAll('tr[data-name]')) {
+      tr.dataset.machine = [deviceName, mac].join(' ');
+      const cell = tr.cells[0];
+      cell.querySelectorAll('.machine-tag').forEach(tag => tag.remove());
+      if (deviceName) cell.append(el('span', deviceName, 'machine-tag'));
+      cell.append(el('span', mac, 'machine-tag here'));
+    }
   };
+  annotate();
   new MutationObserver(() => {
     annotate();
-    render();
-    if (combined) go('inventory');
+    if (host) go('inventory');
+    window.applyFilter?.();
   }).observe(body, {childList:true});
-  if (macOnly) window.rdScope('mac');
-  else go('inventory');
+  if (!host) return;
+  window.rdInventory = data => {
+    note.textContent = data.error ? (data.error === 'login' ? login : offline) : '';
+    if (data.name) {
+      deviceName = data.name;
+      here.textContent = deviceName + ' · ' + mac;
+      annotate();
+    }
+    const hosts = [{name:host, online:true, paired:true, runners:data.rows || []}, ...(data.devices || [])];
+    window.rdRenderInventory(hosts, d => button(manage, () => ready() && go(d.id ? 'devices' : 'server')));
+    if (data.error === 'login') note.replaceChildren(button(login, () => ready() && go('server')));
+    if (!data.error && !data.available && paired) note.textContent = window.__I18N?.['fleet.failed'] || offline;
+  };
+  go('inventory');
 }
