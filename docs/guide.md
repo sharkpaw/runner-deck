@@ -176,6 +176,10 @@ These have no config-file counterpart:
 | Variable | What it does | Default |
 |---|---|---|
 | `BASIC_AUTH_PASSWORD` | Setting it enables Basic Auth | empty (no auth) |
+| `PUBLIC_URL` | Address clients reach this Manager at, for OAuth and MCP; empty uses what the proxy reports | empty |
+| `RUNNER_DECK_HUB` | HTTPS origin of the central Manager for a paired computer | empty |
+| `RUNNER_DECK_DEVICE_TOKEN` | Device credential supplied as a service secret after pairing. Keep it private | empty |
+| `RUNNER_DECK_LINK_PIPE` | Desktop sets this to 1 to send pairing data through stdin. Leave unset for a standalone Manager | empty |
 | `BASIC_AUTH_USER` | Basic Auth user name | `admin` |
 | `TRUSTED_ORIGINS` | Comma-separated origins exempt from the cross-site check; see [4. Security and validation](#4-security-and-validation) | empty |
 | `LOG_LEVEL` | `trace` / `debug` / `info` / `warn` / `error` | `info` |

@@ -176,6 +176,10 @@ mkdir -p config && cp config.yaml.example config/config.yaml
 | 변수 | 역할 | 기본값 |
 |---|---|---|
 | `BASIC_AUTH_PASSWORD` | 설정하면 Basic 인증이 켜집니다 | 비움(인증 없음) |
+| `PUBLIC_URL` | 클라이언트가 이 Manager에 접속하는 주소로, OAuth와 MCP에 쓰입니다. 비우면 프록시가 알려 주는 주소를 씁니다 | 비어 있음 |
+| `RUNNER_DECK_HUB` | 페어링한 컴퓨터가 연결할 중앙 Manager의 HTTPS 원본 주소 | 비어 있음 |
+| `RUNNER_DECK_DEVICE_TOKEN` | 페어링 후 서비스 비밀 값으로 제공하는 기기 인증 정보 | 비어 있음 |
+| `RUNNER_DECK_LINK_PIPE` | 데스크톱 앱에서 stdin을 통해 페어링 정보를 전달하려고 1로 설정합니다. 독립 실행 시 설정하지 마세요 | 비어 있음 |
 | `BASIC_AUTH_USER` | Basic 인증 사용자 이름 | `admin` |
 | `TRUSTED_ORIGINS` | 교차 사이트 검사를 면제할 출처(쉼표 구분). [4. 보안 및 검증](#4-보안-및-검증) 참조 | 비움 |
 | `LOG_LEVEL` | `trace` / `debug` / `info` / `warn` / `error` | `info` |

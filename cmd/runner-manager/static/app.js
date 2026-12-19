@@ -911,7 +911,7 @@ function readRows() {
   return Array.prototype.map.call(document.querySelectorAll('tr[data-name]'), function(tr) {
     return {
       tr: tr,
-      name: (tr.dataset.name || '').toLowerCase(),
+      name: [tr.dataset.name, tr.dataset.machine].filter(Boolean).join(' ').toLowerCase(),
       target: (tr.dataset.target || '').toLowerCase(),
       status: tr.dataset.status || '',
       running: tr.dataset.running === '1',
@@ -1293,6 +1293,9 @@ document.getElementById('modalStopBtnFooter').addEventListener('click', function
       cpusInput.value = data.limits.cpus || '';
       memoryInput.value = data.limits.memory || '';
       el('limitAutoClean').value = data.limits.auto_clean_days;
+      // CPU, memory and the disk guard act on containers; process runners have neither.
+      ['limitCpus', 'limitMemory', 'limitDiskGuard'].forEach(function (id) { el(id).parentElement.hidden = !data.container_mode; });
+      el('limitsForm').querySelectorAll('.limits-hint')[1].hidden = !data.container_mode;
       el('limitDiskGuard').value = data.limits.disk_guard_percent;
     }
     renderRunners(data);
@@ -1488,12 +1491,272 @@ document.getElementById('modalStopBtnFooter').addEventListener('click', function
   });
   el('outputClose').addEventListener('click', function () { el('outputModal').classList.remove('show'); });
 
+  function sessionLabel(s) {
+    if (s.kind === 'oauth') return s.client_name || s.client_id;
+    var ua = s.user_agent || '';
+    var browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
+    var system = /Mac OS X/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Linux/.test(ua) ? 'Linux' : '';
+    return [browser || t('sessions.browser'), system].filter(Boolean).join(' · ');
+  }
+
+  function renderSession(s) {
+    var lang = document.documentElement.lang;
+    var tr = document.createElement('tr');
+    var device = document.createElement('td');
+    device.className = 'session-device';
+    device.textContent = sessionLabel(s);
+    if (s.current) {
+      var mark = document.createElement('span');
+      mark.className = 'session-current';
+      mark.textContent = t('sessions.current');
+      device.appendChild(mark);
+    }
+    tr.appendChild(device);
+    [t(s.scope === 'runners:read' ? 'consent.read' : 'consent.write'), s.ip || '-', new Date(s.last_used_at).toLocaleString(lang), new Date(s.expires_at).toLocaleDateString(lang)].forEach(function (text) {
+      var td = document.createElement('td');
+      td.textContent = text;
+      tr.appendChild(td);
+    });
+    var action = document.createElement('td');
+    var end = document.createElement('button');
+    end.type = 'button';
+    end.className = 'btn-secondary';
+    end.textContent = t('sessions.end');
+    end.addEventListener('click', function () {
+      fetch('/api/sessions/' + encodeURIComponent(s.id), { method: 'DELETE' }).then(function (r) {
+        if (s.current && r.ok) { location.href = '/login'; return; }
+        showToast(t(r.ok ? 'api.session_ended' : 'msg.load_failed'), r.ok ? 'success' : 'error');
+        loadSessions();
+      });
+    });
+    action.appendChild(end);
+    tr.appendChild(action);
+    return tr;
+  }
+
+  function loadSessions() {
+    fetch('/api/sessions').then(function (r) { return r.ok ? r.json() : Promise.reject(r); }).then(function (data) {
+      el('sessionsBody').replaceChildren.apply(el('sessionsBody'), data.sessions.map(renderSession));
+      el('mcpUrl').textContent = data.mcp_url;
+    }).catch(function () { showToast(t('msg.load_failed'), 'error'); });
+  }
+
+  el('mcpCopy').addEventListener('click', function () {
+    copyCommandText(el('mcpUrl').textContent).then(function (ok) {
+      if (ok) showToast(t('mcp.copied'), 'success');
+    });
+  });
+
+  let devicesTimer;
+  let deviceLoad = 0;
+  async function fleetRequest(path, method, data) {
+    const res = await fetch('/api/devices' + path, {
+      method: method || 'GET', cache: 'no-store',
+      headers: {'Content-Type': 'application/json'},
+      body: data ? JSON.stringify(data) : undefined
+    });
+    if (!res.ok) throw new Error(t('fleet.failed'));
+    return res.status === 200 || res.status === 201 ? res.json() : null;
+  }
+
+  function node(tag, message, style) {
+    const n = document.createElement(tag);
+    n.textContent = message;
+    if (style) n.className = style;
+    return n;
+  }
+
+  function deviceButton(label, run) {
+    const b = node('button', label, 'btn-neutral');
+    b.type = 'button';
+    b.onclick = async () => {
+      b.disabled = true;
+      try { await run(); }
+      catch (_) { showToast(t('fleet.failed'), 'err'); }
+      finally {
+        if (location.hash === '#devices') loadDevices();
+        else await refreshDevicesInTable();
+        b.disabled = false;
+      }
+    };
+    return b;
+  }
+
+  function deviceAction(d, r) {
+    const button = deviceButton(r.running ? t('btn.stop') : t('btn.start'), async () => {
+      if (r.running && !await confirmDialog(t('fleet.stop') + ' ' + d.name + ' / ' + r.name)) return;
+      await fleetRequest('/' + encodeURIComponent(d.id) + '/action', 'POST', {runner:r.name, action:r.running ? 'stop' : 'start'});
+      showToast(t('fleet.queued'), 'success');
+    });
+    button.disabled = !d.online || d.pending || r.github_busy || (!r.running && r.status !== 'installed');
+    return button;
+  }
+
+  // One table and one set of filters. These rows never enter the local action dispatcher.
+  const linkedRows = el('deviceRows');
+  const hub = linkedRows.dataset.hub === 'true';
+  let tableTurn = 0;
+  function updateEmpty() {
+    const empty = runnerRowsBody.querySelector('tr:not([data-name]):not(#noMatchRow)');
+    if (empty) empty.hidden = linkedRows.childElementCount > 0;
+  }
+
+  function renderInventory(devices, manage) {
+    const rows = document.createDocumentFragment();
+    const docker = runnerRowsBody.closest('table').querySelectorAll('thead th').length === 7;
+    for (const d of devices) {
+      if (!d.paired) continue;
+      for (const r of d.runners || []) {
+        const tr = node('tr', '');
+        const state = d.online && ['installed','missing','new'].includes(r.status) ? r.status : 'unknown';
+        Object.assign(tr.dataset, {name:r.name, target:r.target, machine:d.name, status:state,
+          running:d.online && r.running ? '1' : '0', offline:d.online ? '0' : '1'});
+        const name = node('td',r.name);
+        name.append(node('span', d.name, 'machine-tag'));
+        const status = node('td','','col-status');
+        status.append(node('span', d.online ? t('status.' + state) : t('fleet.offline'), 'badge ' + state));
+        if (d.online && r.running) status.append(node('span',t('badge.running'),'badge running'));
+        if (d.online && r.github_busy) status.append(node('span',t('badge.busy'),'badge busy'));
+        tr.append(name, node('td',r.target), status);
+        if (docker) tr.append(node('td','—'));
+        const github = r.registered_on_github == null ? '—' : t(r.registered_on_github ? 'github.yes' : 'github.no');
+        const actions = node('td','','col-actions');
+        actions.append(manage ? manage(d, r) : deviceAction(d, r));
+        tr.append(node('td',github),node('td','—','path'),actions);
+        rows.append(tr);
+      }
+    }
+    linkedRows.replaceChildren(rows);
+    updateEmpty();
+    applyFilter();
+  }
+  window.rdRenderInventory = renderInventory;
+  function tagHub() {
+    for (const row of runnerRowsBody.querySelectorAll('tr[data-name]')) {
+      row.dataset.machine = location.hostname;
+      if (!row.querySelector('.machine-tag')) row.cells[0].append(node('span',location.hostname,'machine-tag'));
+    }
+  }
+  async function refreshDevicesInTable() {
+    if (!hub) return;
+    const turn = ++tableTurn;
+    try {
+      const data = await fleetRequest('');
+      if (turn === tableTurn) renderInventory(data);
+    } catch (_) {
+      if (turn !== tableTurn) return;
+      renderInventory([]);
+      refreshStatusEl.textContent = t('fleet.failed');
+      refreshStatusEl.className = 'refresh-status err';
+    }
+  }
+  if (hub) {
+    tagHub();
+    refreshDevicesInTable();
+    new MutationObserver(() => {
+      tagHub();
+      updateEmpty();
+      refreshDevicesInTable();
+    }).observe(runnerRowsBody,{childList:true});
+  }
+
+  async function loadDevices() {
+    const turn = ++deviceLoad;
+    try {
+      const devices = await fleetRequest('');
+      if (turn !== deviceLoad) return;
+      const list = document.createDocumentFragment();
+      if (!devices.length) list.append(node('p', t('fleet.empty'), 'card-hint'));
+      for (const d of devices) {
+        const card = node('article', '', 'card');
+        const head = node('div', '', 'fleet-row');
+        const state = d.online ? t('fleet.online') : d.expired ? t('fleet.expired') : d.paired ? t('fleet.offline') : t('fleet.waiting');
+        head.append(node('strong', d.name), node('span', [d.platform, state].filter(Boolean).join(' · ')));
+        const rename = node('form', '', 'fleet-row');
+        rename.style.display = 'none';
+        const input = node('input','');
+        input.value = d.name;
+        input.maxLength = 64;
+        input.required = true;
+        input.setAttribute('aria-label', t('fleet.name'));
+        const save = node('button', t('modal.btn_save'));
+        rename.append(input, save);
+        rename.onsubmit = async event => {
+          event.preventDefault();
+          save.disabled = true;
+          try {
+            await fleetRequest('/' + encodeURIComponent(d.id), 'PUT', {name:input.value.trim()});
+            await loadDevices();
+            refreshDevicesInTable();
+          } catch (_) { showToast(t('fleet.failed'), 'err'); }
+          finally { save.disabled = false; }
+        };
+        const edit = node('button', t('btn.edit'), 'btn-neutral');
+        edit.type = 'button';
+        edit.onclick = () => {
+          rename.style.display = rename.style.display === 'none' ? 'flex' : 'none';
+          if (rename.style.display === 'flex') input.select();
+        };
+        head.append(edit);
+        head.append(deviceButton(t('fleet.unlink'), async () => {
+          if (!await confirmDialog(t('confirm_remove').replace('{{name}}',d.name))) return;
+          await fleetRequest('/' + d.id, 'DELETE');
+          if (el('pairResult').value.startsWith(d.id + '.')) clearPair();
+        }));
+        card.append(head, rename);
+        (d.runners || []).forEach(r => {
+          const row = node('div', '', 'fleet-row');
+          row.append(node('span', [r.name, r.target].filter(Boolean).join(' · ')),
+            node('span', r.github_busy ? t('badge.busy') : r.running ? t('system.status_online') : t('system.status_offline')));
+          row.append(deviceAction(d, r));
+          card.append(row);
+        });
+        if (d.paired && el('pairResult').value.startsWith(d.id + '.')) clearPair();
+        list.append(card);
+      }
+      el('deviceList').replaceChildren(list);
+    } catch (_) { el('deviceList').textContent = t('fleet.failed'); }
+  }
+
+  let pairTimer;
+  function clearPair() {
+    clearTimeout(pairTimer);
+    el('pairResult').value = '';
+    el('pairHelp').hidden = true;
+  }
+  el('pairDevice').onsubmit = async event => {
+    event.preventDefault();
+    const btn = event.target.querySelector('button');
+    btn.disabled = true;
+    try {
+      const data = await fleetRequest('', 'POST', {name:el('deviceName').value.trim()});
+      clearPair();
+      el('pairResult').value = data.pair;
+      el('pairHelp').hidden = false;
+      el('deviceName').value = '';
+      el('pairResult').select();
+      pairTimer = setTimeout(clearPair, 600000);
+      loadDevices();
+    } catch (_) { showToast(t('fleet.failed'), 'err'); }
+    finally { btn.disabled = false; }
+  };
+
   function showView() {
     var hash = location.hash;
-    var view = hash === '#system' ? 'system' : hash === '#events' ? 'events' : 'runners';
+    var view = hash === '#devices' && document.querySelector('[data-view=devices]') ? 'devices' : hash === '#system' ? 'system' : hash === '#events' ? 'events' : hash === '#sessions' ? 'sessions' : 'runners';
+    el('viewDevices').hidden = view !== 'devices';
+    clearInterval(devicesTimer);
+    if (view === 'devices') {
+      loadDevices();
+      devicesTimer = setInterval(() => {
+        if (!el('deviceList').querySelector('form[style*="flex"]')) loadDevices();
+      }, 8000);
+    } else clearPair();
+    if (view === 'runners' && devicesTimer) refreshDevicesInTable();
     el('viewRunners').hidden = view !== 'runners';
     el('viewSystem').hidden = view !== 'system';
     el('viewEvents').hidden = view !== 'events';
+    el('viewSessions').hidden = view !== 'sessions';
     document.querySelectorAll('.nav-link').forEach(function (a) {
       var on = a.dataset.view === view;
       a.classList.toggle('active', on);
@@ -1509,6 +1772,7 @@ document.getElementById('modalStopBtnFooter').addEventListener('click', function
       loadEvents();
       eventsTimer = setInterval(loadEvents, 15000);
     }
+    if (view === 'sessions') loadSessions();
     if (view === 'system') {
       pollSystem();
       loadSavedHistory();

@@ -82,7 +82,7 @@ func hostMountSource(cfg *config.Config, installDir string) string {
 		return filepath.Join(cfg.Runners.VolumeHostPath, rel)
 	}
 	// When the Manager runs on the host, pass an absolute path to avoid depending on cwd
-	if abs, err := filepath.Abs(installDir); err == nil {
+	if abs, err := resolveRunnerPath(installDir); err == nil {
 		return abs
 	}
 	return installDir

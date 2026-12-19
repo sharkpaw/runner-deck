@@ -3,6 +3,7 @@ module github.com/sharkpaw/runner-deck
 go 1.27.3
 
 require (
+	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/labstack/echo/v4 v4.16.0
 	github.com/soulteary/cli-kit v1.9.3
 	github.com/soulteary/docker-kit v1.0.2
@@ -15,6 +16,7 @@ require (
 	github.com/soulteary/secure-kit/v2 v2.1.3
 	github.com/soulteary/version-kit/v4 v4.0.3
 	go.yaml.in/yaml/v3 v3.0.6
+	golang.org/x/sys v0.49.0
 )
 
 require (
@@ -35,7 +37,6 @@ require (
 	github.com/valyala/fasttemplate v1.2.2 // indirect
 	golang.org/x/crypto v0.58.0 // indirect
 	golang.org/x/net v0.62.0 // indirect
-	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
