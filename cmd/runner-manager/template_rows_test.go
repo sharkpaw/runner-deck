@@ -75,3 +75,17 @@ func TestRender_RunnerRowsHonorsContainerMode(t *testing.T) {
 		t.Fatalf("empty list in container mode should span 7 columns: %s", html)
 	}
 }
+
+func TestFinishSetupOnlyOnUnregisteredIdleRows(t *testing.T) {
+	rows := rowsData([]runner.RunnerInfo{
+		{Name: "mac", Status: runner.StatusNew, Target: "example"},
+		{Name: "missing", Status: runner.StatusMissing},
+		{Name: "done", Status: runner.StatusInstalled},
+		{Name: "pending", Status: runner.StatusNew},
+	}, false)
+	rows["Registering"] = map[string]bool{"pending": true}
+	html, err := renderTo(t, "runnerRows", rows)
+	if err != nil || strings.Count(html, "btn-register") != 2 || !strings.Contains(html, `data-name="mac" data-target="example"`) {
+		t.Fatalf("bad retry actions: %v %s", err, html)
+	}
+}

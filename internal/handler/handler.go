@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -34,9 +35,7 @@ var supportedLangs = []string{"en", "tr", "zh", "fr", "ja", "ko", "de"}
 // I18nLoader loads translations for a language code (e.g. "en", "zh"). Set by main from embed.
 var I18nLoader func(lang string) (map[string]string, error)
 
-// installRunnerScriptPath is the script path used to auto-install the runner inside the container (present in the Docker image).
-// It is a var rather than a const only so tests can point it at a fake script; the "should we install first"
-// branch in the registration flow can only be reached by actually downloading actions/runner without changing this.
+// Prefer the installer in the Docker image. Desktop builds carry the same script in the binary.
 var installRunnerScriptPath = "/app/scripts/install-runner.sh"
 
 // ConfigPath is the config file path, injected by main
@@ -82,6 +81,9 @@ type registrationJob struct {
 // registrationQueue is the background task queue, run sequentially by a single worker to avoid multiple tasks exhausting resources at once while keeping the API non-blocking
 var registrationQueue = make(chan registrationJob, 128)
 
+// Reserve an installation directory from enqueue through completion, including during downloads.
+var registering sync.Map
+
 // StartRegistrationWorker starts the background worker; it should be called once in main
 func StartRegistrationWorker() {
 	startRegistrationWorker(registrationQueue)
@@ -95,6 +97,7 @@ func startRegistrationWorker(queue <-chan registrationJob) <-chan struct{} {
 		defer close(done)
 		for j := range queue {
 			runRegistrationJob(j)
+			registering.Delete(j.InstallDir)
 		}
 	}()
 	return done
@@ -122,6 +125,9 @@ func runRegistrationJob(j registrationJob) {
 	out, err := runConfigScript(installDir, j.URL, j.Token, j.RunnerName, j.Labels, 2*time.Minute)
 	if err != nil {
 		msg := strings.TrimSpace(string(out))
+		if j.Token != "" {
+			msg = strings.ReplaceAll(msg, j.Token, "[redacted]")
+		}
 		if msg == "" {
 			msg = err.Error()
 		}
@@ -244,7 +250,7 @@ func installRunnerScript() (string, func(), error) {
 	return path, cleanup, nil
 }
 
-// runInstallRunnerScript runs install-runner.sh inside the container, downloading and extracting the runner to basePath/runnerName; returns an error on timeout
+// runInstallRunnerScript runs the image or embedded installer, downloading and extracting the runner to basePath/runnerName; returns an error on timeout
 func runInstallRunnerScript(basePath, runnerName string, timeout time.Duration) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
@@ -342,6 +348,13 @@ func viewData(c echo.Context) (map[string]any, error) {
 	if cfg.Runners.ContainerMode {
 		applyContainerStatus(c.Request().Context(), cfg, list)
 	}
+	pending := make(map[string]bool)
+	for _, row := range list {
+		dir, err := filepath.Abs(row.InstallDir)
+		if err == nil {
+			_, pending[row.Name] = registering.Load(dir)
+		}
+	}
 	lang := resolveLang(c)
 	var T map[string]string
 	if I18nLoader != nil {
@@ -356,6 +369,7 @@ func viewData(c echo.Context) (map[string]any, error) {
 	tjson, _ := json.Marshal(T)
 	return map[string]any{
 		"Runners":      list,
+		"Registering":  pending,
 		"Desktop":      os.Getenv("RUNNER_DECK_LINK_PIPE") == "1",
 		"Config":       cfg,
 		"T":            T,
@@ -456,6 +470,7 @@ func AddRunner(c echo.Context) error {
 	if cfg.Runners.ContainerMode {
 		lookup = dockerContainerLookup(lookupCtx)
 	}
+	req.RegistrationToken = strings.TrimSpace(req.RegistrationToken)
 	willRegister := req.RegistrationToken != ""
 	conflicts := collectRunnerConflicts(cfg, name, req.Path, lookup, willRegister)
 	if hasErrorConflict(conflicts) {
@@ -510,69 +525,72 @@ func AddRunner(c echo.Context) error {
 		}
 		return echo.NewHTTPError(http.StatusInternalServerError, trf(c, "api.config_save_failed", err))
 	}
-	if req.RegistrationToken != "" {
-		configScript := filepath.Join(installDir, runner.ConfigScriptName())
-		if _, err := os.Stat(configScript); err != nil {
-			// If the directory is empty, install is needed first: if an auto-install script exists, hand it to the background worker so the request is not blocked.
-			if _, scriptErr := os.Stat(installRunnerScriptPath); scriptErr == nil {
-				url := "https://github.com/" + targetNorm
-				select {
-				case registrationQueue <- registrationJob{
-					BasePath:   cfg.Runners.BasePath,
-					InstallDir: installDir,
-					RunnerName: item.Name,
-					URL:        url,
-					Token:      req.RegistrationToken,
-					Labels:     item.Labels,
-				}:
-					return c.JSON(http.StatusOK, map[string]any{
-						"message":     tr(c, "api.added_installing"),
-						"name":        item.Name,
-						"install_dir": installDir,
-						"queued":      true,
-					})
-				default:
-					return c.JSON(http.StatusServiceUnavailable, map[string]any{
-						"message": tr(c, "api.queue_full"),
-						"name":    item.Name,
-					})
-				}
-			}
-			return c.JSON(http.StatusOK, map[string]any{
-				"message":     trf(c, "api.added_extract_manually", installDir, runner.ConfigScriptName()),
-				"name":        item.Name,
-				"install_dir": installDir,
-			})
-		}
-		// An existing config script (non-empty directory) only needs registration, which is also run in the background to avoid a long block.
-		url := "https://github.com/" + targetNorm
-		select {
-		case registrationQueue <- registrationJob{
-			BasePath:   cfg.Runners.BasePath,
-			InstallDir: installDir,
-			RunnerName: item.Name,
-			URL:        url,
-			Token:      req.RegistrationToken,
-			Labels:     item.Labels,
-		}:
-			return c.JSON(http.StatusOK, map[string]any{
-				"message":     tr(c, "api.added_registering"),
-				"name":        item.Name,
-				"install_dir": installDir,
-				"queued":      true,
-			})
-		default:
-			return c.JSON(http.StatusServiceUnavailable, map[string]any{
-				"message": tr(c, "api.queue_full"),
-				"name":    item.Name,
-			})
-		}
+	if willRegister {
+		return enqueueRegistration(c, item, installDir, req.RegistrationToken)
 	}
 	return c.JSON(http.StatusOK, map[string]any{
 		"message":     tr(c, "api.added_needs_runner"),
 		"name":        item.Name,
 		"install_dir": installDir,
 	})
+}
+
+// RegisterRunner finishes an interrupted installation without replacing the saved configuration.
+func RegisterRunner(c echo.Context) error {
+	var req struct {
+		Target string `json:"target"`
+		Token  string `json:"registration_token"`
+	}
+	if err := c.Bind(&req); err != nil || strings.TrimSpace(req.Token) == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, tr(c, "api.registration_token_required"))
+	}
+	cfg, err := getConfig(c)
+	if err != nil {
+		return err
+	}
+	for _, item := range cfg.Runners.Items {
+		if item.Name != c.Param("name") {
+			continue
+		}
+		// A stale dialog must not send a token to a different target.
+		if item.Target != req.Target {
+			return echo.NewHTTPError(http.StatusConflict, tr(c, "api.registration_conflict"))
+		}
+		dir, err := runner.EnsureRunnerDir(cfg, item.Name, item.Path)
+		if err != nil {
+			return echo.NewHTTPError(http.StatusInternalServerError, trf(c, "api.mkdir_failed", err))
+		}
+		return enqueueRegistration(c, item, dir, strings.TrimSpace(req.Token))
+	}
+	return echo.NewHTTPError(http.StatusNotFound, tr(c, "api.runner_not_found"))
+}
+
+func enqueueRegistration(c echo.Context, item config.RunnerItem, dir, token string) error {
+	if _, busy := registering.LoadOrStore(dir, true); busy {
+		return echo.NewHTTPError(http.StatusConflict, tr(c, "api.registration_conflict"))
+	}
+	if _, err := os.Lstat(filepath.Join(dir, ".runner")); !os.IsNotExist(err) {
+		registering.Delete(dir)
+		return echo.NewHTTPError(http.StatusConflict, tr(c, "api.registration_conflict"))
+	}
+
+	// The worker resolves the installer, including the embedded copy on macOS.
+	message := "api.added_registering"
+	if _, err := os.Stat(filepath.Join(dir, runner.ConfigScriptName())); os.IsNotExist(err) {
+		message = "api.added_installing"
+	}
+	select {
+	case registrationQueue <- registrationJob{
+		BasePath: filepath.Dir(dir), InstallDir: dir, RunnerName: item.Name,
+		URL: "https://github.com/" + item.Target, Token: token, Labels: item.Labels,
+	}:
+		return c.JSON(http.StatusOK, map[string]any{
+			"message": tr(c, message), "name": item.Name, "install_dir": dir, "queued": true,
+		})
+	default:
+		registering.Delete(dir)
+		return c.JSON(http.StatusServiceUnavailable, map[string]any{"message": tr(c, "api.queue_full")})
+	}
 }
 
 // GetRunner returns a single runner's config and status (GET /api/runners/:name). In container mode, the Agent status overrides it.

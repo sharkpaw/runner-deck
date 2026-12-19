@@ -514,6 +514,7 @@ func registerRoutes(e *echo.Echo) {
 	e.GET("/api/runner-rows", handler.RunnerRows)
 	e.GET("/api/runners/:name", handler.GetRunner)
 	e.POST("/api/runners", handler.AddRunner)
+	e.POST("/api/runners/:name/register", handler.RegisterRunner)
 	// Static paths, placed outside /api/runners/:name so they do not compete with a runner named check for the route
 	e.GET("/api/runner-precheck", handler.PrecheckRunner)
 	e.PUT("/api/runners/:name", handler.UpdateRunner)

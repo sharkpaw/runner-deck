@@ -400,6 +400,7 @@ document.getElementById('addForm').addEventListener('submit', async (e) => {
     addedNames[String(new FormData(e.target).get('name'))] = true;
     autoNamed = false;
     e.target.reset();
+    document.getElementById('githubCommandInput').value = '';
     clearNameCheck();
     if (submitBtn) submitBtn.disabled = false;
     msgWrap.style.display = 'block';
@@ -762,6 +763,49 @@ async function removeRunner(name, btn) {
   } catch (e) { showToast(e.message, 'err'); }
   setRowBusy(btn, false);
 }
+// Retry the saved entry directly, without resubmitting the Add form or changing its destination.
+const registerDialog = document.getElementById('registerDialog');
+const registerForm = document.getElementById('registerForm');
+const registerToken = document.getElementById('registerToken');
+const registerError = document.getElementById('registerError');
+const registerCancel = document.getElementById('registerCancel');
+const registerSubmit = registerForm.querySelector('button[type="submit"]');
+function openRegistration(name, target) {
+  registerForm.dataset.name = name;
+  registerForm.dataset.target = target;
+  document.getElementById('registerIdentity').textContent = name + ' · ' + target;
+  registerError.textContent = '';
+  registerDialog.showModal();
+}
+registerCancel.onclick = () => registerDialog.close();
+registerDialog.addEventListener('close', () => registerForm.reset());
+registerDialog.addEventListener('cancel', e => { if (registerSubmit.disabled) e.preventDefault(); });
+registerForm.addEventListener('submit', async e => {
+  e.preventDefault();
+  if (registerSubmit.disabled) return;
+  const { name, target } = registerForm.dataset;
+  const token = registerToken.value.trim();
+  registerToken.value = '';
+  if (!token) { registerError.textContent = t('api.registration_token_required'); return; }
+  registerCancel.disabled = registerSubmit.disabled = true;
+  try {
+    const response = await fetch('/api/runners/' + encodeURIComponent(name) + '/register', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target, registration_token: token })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.queued) throw new Error(data.message || t('msg.request_failed'));
+    registerDialog.close();
+    showToast(data.message, 'ok');
+    refreshRows();
+  } catch (err) {
+    registerError.textContent = err.message;
+    registerToken.focus();
+  } finally {
+    registerCancel.disabled = registerSubmit.disabled = false;
+  }
+});
+
 // Inline buttons use event delegation instead of per-button addEventListener: auto-refresh replaces the whole <tbody>,
 // so listeners bound directly to the buttons would all stop working after the first refresh.
 const runnerRowsBody = document.getElementById('runnerRowsBody');
@@ -772,6 +816,7 @@ runnerRowsBody.addEventListener('click', (e) => {
   if (!name) return;
   // Pass the button down the chain so the busy state knows which row to grey out
   if (btn.classList.contains('btn-view')) openModal('view', name);
+  else if (btn.classList.contains('btn-register')) openRegistration(name, btn.dataset.target);
   else if (btn.classList.contains('btn-edit')) openModal('edit', name);
   else if (btn.classList.contains('btn-del')) removeRunner(name, btn);
   else if (btn.classList.contains('btn-start')) runnerAction(name, 'start', btn);
@@ -849,7 +894,7 @@ function refreshPaused() {
   // no point refreshing while the modal is open (the user is reading its data); don't bother when the tab is hidden
   // server — in container mode every refresh runs docker inspect on each runner.
   // include the confirm dialog too: replacing <tbody> while the user is confirming a delete would pull the row out from under them
-  return !autoRefreshToggle.checked || document.hidden ||
+  return !autoRefreshToggle.checked || document.hidden || registerDialog.open ||
     modal.classList.contains('show') || confirmModal.classList.contains('show');
 }
 

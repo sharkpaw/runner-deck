@@ -173,6 +173,7 @@ func TestAddRegistrationQueuePreservesAcceptedState(t *testing.T) {
 					t.Fatalf("lost accepted config: %#v", persisted)
 				}
 				job := <-registrationQueue
+				registering.Delete(job.InstallDir)
 				if full {
 					if job.RunnerName != "occupied" {
 						t.Fatal("replaced queued job")
@@ -266,17 +267,6 @@ func TestUpdateReportsActualAutostartOutcome(t *testing.T) {
 				t.Fatal(rec.Code)
 			}
 		}
-	}
-}
-
-func TestRegistrationWithoutInstallerReportsManualRecovery(t *testing.T) {
-	behaviorConfig(t)
-	old := installRunnerScriptPath
-	installRunnerScriptPath = filepath.Join(t.TempDir(), "absent-installer")
-	t.Cleanup(func() { installRunnerScriptPath = old })
-	rec := behaviorCall(AddRunner, "", `{"name":"manual","target_type":"repo","target":"o/r","registration_token":"fixture"}`)
-	if rec.Code != 200 || strings.Contains(rec.Body.String(), `"queued":true`) {
-		t.Fatalf("missing installer incorrectly queued: %d %s", rec.Code, rec.Body.String())
 	}
 }
 

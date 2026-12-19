@@ -19,6 +19,12 @@ server. Choose before entering registration details. Switching destinations clea
 after confirmation. Cmd+1 returns to Runners and Cmd+Shift+N focuses local registration.
 Use **Manage** for server operations in the same window.
 
+With a GitHub registration token, Quick Add downloads the matching macOS runner, verifies
+its SHA-256 digest, registers it and starts it. Keep Runner Deck open during setup.
+If an earlier attempt only saved the configuration, choose **Finish setup** on that row
+and enter a fresh registration token from the same GitHub repository or organization.
+The saved name, folder and labels are reused.
+
 The local Manager binds to loopback. Its random password lasts only for the current process.
 The server list lives in `~/.runner-deck/desktop.json`. An optional `~/.runner-deck/server-url.txt`
 can suggest an HTTPS panel URL without embedding a deployment address in the app.
