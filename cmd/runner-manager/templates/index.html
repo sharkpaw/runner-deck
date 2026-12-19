@@ -31,7 +31,7 @@
       <a href="#runners" class="nav-link" data-view="runners"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>{{index .T "nav.runners"}}</a>
       <a href="#system" class="nav-link" data-view="system"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01"/></svg>{{index .T "nav.system"}}</a>
       <a href="#events" class="nav-link" data-view="events"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg>{{index .T "nav.events"}}</a>
-      {{if .AuthEnabled}}<a href="#sessions" class="nav-link" data-view="sessions"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>{{index .T "nav.sessions"}}</a>{{end}}
+      {{if .AuthEnabled}}<a href="#devices" class="nav-link" data-view="devices"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M7 21h10m-5-4v4"/></svg>{{index .T "fleet.title"}}</a><a href="#sessions" class="nav-link" data-view="sessions"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>{{index .T "nav.sessions"}}</a>{{end}}
     </nav>
     {{if .AuthEnabled}}<form class="sidebar-logout" method="post" action="/logout"><button type="submit" class="nav-link">{{index .T "nav.logout"}}</button></form>{{end}}
     <div class="sidebar-foot">
@@ -142,6 +142,18 @@
 
   </section>
 
+  <section id="viewDevices" class="view" hidden>
+    <header class="view-head"><h2>{{index .T "fleet.title"}}</h2><p>{{index .T "fleet.intro"}}</p></header>
+    <div class="card">
+      <form id="pairDevice" class="fleet-row">
+        <label for="deviceName">{{index .T "fleet.name"}}</label>
+        <input id="deviceName" required maxlength="64" autocomplete="off">
+        <button type="submit">{{index .T "fleet.pair"}}</button>
+      </form>
+      <label id="pairHelp" hidden>{{index .T "fleet.help"}}<input id="pairResult" readonly autocomplete="off"></label>
+    </div>
+    <div id="deviceList"></div>
+  </section>
   <section id="viewSystem" class="view" hidden>
     <header class="view-head">
       <h2>{{index .T "nav.system"}}</h2>

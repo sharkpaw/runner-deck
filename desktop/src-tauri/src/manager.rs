@@ -1,3 +1,4 @@
+use std::io::Write;
 use std::fs::{self, OpenOptions};
 use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
@@ -14,6 +15,7 @@ pub struct Manager {
     port: u16,
     password: String,
     child: Mutex<Option<Child>>,
+    link: Mutex<String>,
 }
 
 fn manager_binary() -> Result<PathBuf, String> {
@@ -72,7 +74,7 @@ fn is_our_manager(pid: u32) -> bool {
 
 impl Manager {
     pub fn new(dir: PathBuf, port: u16, password: String) -> Self {
-        Self { dir, port, password, child: Mutex::new(None) }
+        Self { dir, port, password, child: Mutex::new(None), link: Mutex::new(String::new()) }
     }
 
     /// A crash can leave the previous Manager holding the port.
@@ -106,7 +108,8 @@ impl Manager {
             .env("SERVER_ADDR", "127.0.0.1")
             .env("SERVER_PORT", self.port.to_string())
             .env("RUNNERS_BASE_PATH", self.dir.join("runners"))
-            .stdin(Stdio::null())
+            .env("RUNNER_DECK_LINK_PIPE", "1")
+            .stdin(Stdio::piped())
             .stdout(log.try_clone().map_err(|e| e.to_string())?)
             .stderr(log);
         #[cfg(unix)]
@@ -122,9 +125,23 @@ impl Manager {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000);
         }
-        let child = cmd.spawn().map_err(|e| format!("cannot start the Manager: {e}"))?;
+        let mut child = cmd.spawn().map_err(|e| format!("cannot start the Manager: {e}"))?;
         fs::write(self.dir.join("manager.pid"), child.id().to_string()).map_err(|e| e.to_string())?;
+        let link = self.link.lock().unwrap();
+        if !link.is_empty() {
+            if let Some(pipe) = child.stdin.as_mut() {
+                let _ = writeln!(pipe, "{link}");
+            }
+        }
         *self.child.lock().unwrap() = Some(child);
+        Ok(())
+    }
+
+    pub fn set_link(&self, value: &str) -> Result<(), String> {
+        *self.link.lock().unwrap() = value.to_owned();
+        if let Some(pipe) = self.child.lock().unwrap().as_mut().and_then(|child| child.stdin.as_mut()) {
+            writeln!(pipe, "{value}").map_err(|_| "pair_failed".to_string())?;
+        }
         Ok(())
     }
 

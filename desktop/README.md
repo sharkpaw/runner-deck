@@ -3,16 +3,48 @@
 Runs the Manager on your own computer, so runners work as normal processes with no Docker. On a Mac
 that means Xcode and iOS builds. The same window can also open the panel of any Runner Deck server.
 
-Data lives in `~/.runner-deck`: `config/`, `runners/`, `manager.log` and `desktop.json`, which holds
-the list of servers and the local panel's generated password. Server sessions are in the Keychain,
-which is only read when a server's window has lost its own sign-in.
+## Connections
 
-Closing the window leaves the app in the menu bar with the runners working. The icon there shows CPU
-and memory, counted over the Manager, its runners and their jobs, plus the disk `~/.runner-deck` takes.
-Its menu stops and starts the runners, opens the app at login, and quits, which asks first.
+Start without an account to open the local Manager, or enter the HTTPS address of an existing
+Runner Deck server and sign in. Both panels can stay open in separate windows. Use Cmd+K to
+return to Connections or Cmd+1 for the local panel. “Add this Mac as a runner” opens the local
+GitHub registration form. Pairing a computer is separate from registering a GitHub runner.
 
-Opening a server signs in with OAuth in your browser the first time. The session then stays for 180
-days after its last use, shows up on the server's Sessions page, and ends when you remove the server.
+The local Manager binds to loopback. Its random password lasts only for the current process.
+The server list lives in `~/.runner-deck/desktop.json`. An optional `~/.runner-deck/server-url.txt`
+can suggest an HTTPS panel URL without embedding a deployment address in the app.
+OAuth-enabled servers open a browser for sign-in. Older panels use their own login page.
+
+## Sharing runners between computers
+
+1. Deploy the matching Manager behind HTTPS with authentication enabled. Keep its config
+   directory persistent. Existing servers without the Devices page need this update first.
+2. Sign in to the central panel, open **Devices**, name the computer and generate a pairing
+   code. Keep it private. It expires after ten minutes and can only be exchanged once.
+3. On that Mac, expand **Pair this Mac with a server**, verify the HTTPS origin, enter the
+   code and allow management. The device credential stays in the macOS Keychain. The Manager
+   receives it through a private pipe. One Mac can share with one central Manager at a time.
+4. Repeat for other Macs. Open the same central panel on any authorised computer. The server's
+   own runners remain under Runners. Paired machines and their runners appear under Devices.
+5. Disconnect on the Mac to stop sharing and delete the local credential. Remove the computer
+   under Devices to revoke the credential on the server. Neither operation unregisters a GitHub runner.
+
+The Mac initiates outbound requests every eight seconds. The server stores device names and
+credential digests in `devices.json`. Runner state and queued actions are transient. Reports include
+platform, runner names, repositories, installation state and available busy/running status.
+An administrator can request start or stop for existing runners only. The Mac rechecks each
+request against the reported inventory. A reported busy runner cannot be stopped. If busy state
+is unavailable, stopping may interrupt a job. Commands expire after 25 seconds and are delivered
+at most once. Check the next report to confirm the resulting state. Offline devices cannot be
+controlled. There is no remote shell, file access or unattended runner installation.
+
+A non-desktop Manager can also poll the hub. Exchange a fresh pairing code as a bearer credential
+with an empty JSON object at `POST /api/device-sync` on the HTTPS hub. Pass the returned
+`device` value through the service secret environment variable `RUNNER_DECK_DEVICE_TOKEN`
+and the hub origin through `RUNNER_DECK_HUB`. The device credential is filtered out of job environments.
+
+Closing the connection window leaves the application in the menu bar. Quit from the menu to stop
+the local Manager and its runners.
 
 ## Install
 

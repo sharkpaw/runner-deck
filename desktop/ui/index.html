@@ -6,22 +6,45 @@
   <title>Runner Deck</title>
   <link rel="stylesheet" href="app.css">
 </head>
-<body>
+<body class="home">
   <main>
-    <header><img src="logo.svg" alt="" width="44" height="44"><h1>Runner Deck</h1></header>
+    <header><img src="logo.svg" alt="" width="46" height="46"><div><h1>Runner Deck</h1><p data-t="intro"></p></div></header>
+    <div class="choices">
+      <section>
+        <div class="emblem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 19h11a5 5 0 1 0-.5-10A7 7 0 0 0 4 10.5 4.5 4.5 0 0 0 7 19Z"/></svg></div>
+        <h2 data-t="remote"></h2>
+        <p data-t="remote_hint"></p>
+        <form id="add">
+          <label for="url" data-t="address"></label>
+          <input id="url" type="url" placeholder="https://" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+          <button type="submit" class="primary" data-t="login"></button>
+        </form>
+      </section>
+      <section class="mac">
+        <div class="emblem"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M7 9l2 2-2 2m5 0h4"/></svg></div>
+        <h2 data-t="local"></h2>
+        <p data-t="local_hint"></p>
+        <div class="mac-actions">
+          <button type="button" id="register" data-t="register"></button>
+          <button type="button" id="local" data-t="guest"></button>
+        </div>
+      </section>
+    </div>
     <p id="error" class="error" role="alert" hidden></p>
-    <section>
-      <h2 data-t="connections"></h2>
-      <ul id="list"></ul>
-    </section>
-    <section>
-      <h2 data-t="add_server"></h2>
-      <form id="add">
-        <label><span data-t="name"></span><input id="name" autocomplete="off"></label>
-        <label><span data-t="address"></span><input id="url" type="url" placeholder="https://" autocomplete="off" required></label>
-        <button type="submit" data-t="add"></button>
+    <section id="saved" hidden><h2 data-t="saved"></h2><ul id="list"></ul></section>
+    <details id="link">
+      <summary data-t="share"></summary>
+      <p id="linkHelp" data-t="linkHelp"></p>
+      <form id="pair">
+        <label for="hub" data-t="address"></label>
+        <input id="hub" type="url" placeholder="https://" required autocomplete="off">
+        <label for="code" data-t="pairCode"></label>
+        <input id="code" type="password" autocomplete="off" required>
+        <button class="primary" type="submit" data-t="pair"></button>
       </form>
-    </section>
+      <div id="linked" hidden><strong id="pairedHost"></strong><button id="unlink" data-t="unlink"></button></div>
+    </details>
+    <footer><span data-t="connections"></span><kbd>⌘ K</kbd><span data-t="local"></span><kbd>⌘ 1</kbd></footer>
   </main>
   <script src="app.js"></script>
 </body>

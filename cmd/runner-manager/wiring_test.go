@@ -175,6 +175,11 @@ func TestRegisterRoutes_AllEndpointsPresent(t *testing.T) {
 	}
 	want := []string{
 		"GET /health",
+		"GET /api/devices",
+		"POST /api/devices",
+		"DELETE /api/devices/:id",
+		"POST /api/devices/:id/action",
+		"POST /api/device-sync",
 		"GET /ready",
 		"GET /version",
 		"GET /metrics",

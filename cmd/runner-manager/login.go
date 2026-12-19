@@ -78,7 +78,7 @@ func basicAuthMiddleware() (echo.MiddlewareFunc, string) {
 	}
 	skip := func(c echo.Context) bool {
 		p := c.Path()
-		if isTokenEndpoint(p) || p == "/oauth/authorize" || p == "/login/ticket" {
+		if p == "/api/device-sync" || isTokenEndpoint(p) || p == "/oauth/authorize" || p == "/login/ticket" {
 			return true // they check their own credentials
 		}
 		return p == "/health" || p == "/ready" || p == "/login" || p == "/static/*" || isInternal(c.Request())

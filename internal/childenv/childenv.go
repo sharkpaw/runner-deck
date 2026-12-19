@@ -33,6 +33,7 @@ var Denied = []string{
 	"BASIC_AUTH_PASSWORD",
 	"BASIC_AUTH_USER",
 	"AGENT_TOKEN",
+	"RUNNER_DECK_DEVICE_TOKEN",
 }
 
 // Sanitize returns a copy of environ with the Denied entries removed, keeping the remaining entries in original order; it does not modify the input.

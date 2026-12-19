@@ -506,3 +506,9 @@ form button:hover, .btn-parse:hover { background: var(--accent-strong); opacity:
 .consent-access input { width: auto; margin: 3px 0 0; flex: none; }
 .consent-access span { color: var(--text-2); }
 .consent-access b { display: block; color: var(--text); }
+
+.fleet-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; align-items:center; gap:16px; padding:12px 0; overflow-wrap:anywhere; }
+.fleet-row + .fleet-row { border-top:1px solid var(--border); }
+.fleet-row input { min-width:0; }
+#pairHelp:not([hidden]) { display:grid; gap:8px; }
+@media (max-width:700px) { .fleet-row { grid-template-columns:1fr; gap:6px; } }

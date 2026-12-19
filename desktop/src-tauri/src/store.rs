@@ -21,7 +21,7 @@ pub struct Server {
     #[serde(default)]
     pub signed_in: bool,
     /// Only where the credential store refused it, or in a file from before it was used.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing)]
     refresh_token: Option<String>,
 }
 
@@ -29,9 +29,8 @@ pub struct Server {
 pub struct Store {
     #[serde(skip)]
     pub dir: PathBuf,
-    /// Guards only the panel on this computer, whose runners and files anything running as this
-    /// user can reach anyway. In the file, so that opening the app never stops at a Keychain prompt.
-    #[serde(default)]
+    // Ephemeral local credential. The manager is started with a fresh one on every launch.
+    #[serde(skip)]
     pub password: String,
     #[serde(skip)]
     vault: Option<Arc<dyn Vault>>,
@@ -91,7 +90,7 @@ pub fn normalize_url(raw: &str) -> Result<String, String> {
     if url.scheme() != "https" && !(url.scheme() == "http" && local) {
         return Err("https_required".to_string());
     }
-    if url.host_str().is_none() {
+    if url.host_str().is_none() || !url.username().is_empty() || url.password().is_some() || url.query().is_some() || url.fragment().is_some() {
         return Err("invalid_url".to_string());
     }
     Ok(url.to_string())
@@ -187,6 +186,9 @@ impl Store {
     pub fn add_server(&mut self, name: &str, url: &str) -> Result<Server, String> {
         let url = normalize_url(url)?;
         let name = name.trim();
+        if let Some(existing) = self.servers.iter().find(|s| s.url == url) {
+            return Ok(existing.clone());
+        }
         let server = Server {
             id: random_hex(8)?,
             name: if name.is_empty() { url.clone() } else { name.to_string() },
@@ -241,6 +243,8 @@ mod tests {
 
     #[test]
     fn only_https_leaves_this_machine() {
+        assert!(normalize_url("https://user@deck.example.com").is_err());
+        assert!(normalize_url("https://deck.example.com/?code=1").is_err());
         assert!(normalize_url("https://deck.example.com").is_ok());
         assert!(normalize_url("http://127.0.0.1:8080").is_ok());
         assert_eq!(normalize_url("http://deck.example.com").unwrap_err(), "https_required");
@@ -268,6 +272,8 @@ mod tests {
         let mut store = Store::load_from(dir.clone(), vault.clone()).unwrap();
         assert!(!store.password.is_empty());
         let id = store.add_server("s", "https://deck.example.com").unwrap().id;
+        assert_eq!(store.add_server("alias", "https://deck.example.com/").unwrap().id, id);
+        assert_eq!(store.servers.len(), 1);
         store.set_refresh_token(&id, Some("refresh-secret".to_string())).unwrap();
 
         let text = file_text(&dir);
@@ -276,7 +282,8 @@ mod tests {
         assert_eq!(store.refresh_token(&id).as_deref(), Some("refresh-secret"));
 
         let again = Store::load_from(dir.clone(), vault.clone()).unwrap();
-        assert_eq!(again.password, store.password);
+        assert_ne!(again.password, store.password);
+        assert!(!file_text(&dir).contains("password"));
         assert_eq!(again.refresh_token(&id).as_deref(), Some("refresh-secret"));
 
         store.set_refresh_token(&id, None).unwrap();
@@ -297,7 +304,8 @@ mod tests {
         assert_eq!(store.refresh_token("a"), None);
         assert!(store.servers[0].signed_in);
         let again = Store::load_from(dir.clone(), Arc::new(Broken)).unwrap();
-        assert_eq!(again.password, store.password);
+        assert_ne!(again.password, store.password);
+        assert!(!file_text(&dir).contains("password"));
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -311,14 +319,14 @@ mod tests {
         .unwrap();
         let vault = Arc::new(Memory::default());
         let store = Store::load_from(dir.clone(), vault.clone()).unwrap();
-        assert_eq!(store.password, "old-password");
+        assert!(!file_text(&dir).contains("password"));
         assert_eq!(store.refresh_token("a").as_deref(), Some("old-token"));
         assert!(!file_text(&dir).contains("old-token"));
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn a_refusing_vault_loses_no_session() {
+    fn a_refusing_vault_keeps_new_tokens_in_memory_only() {
         let dir = temp_dir("refuse");
         fs::write(
             dir.join("desktop.json"),
@@ -329,7 +337,7 @@ mod tests {
         assert_eq!(store.refresh_token("a").as_deref(), Some("old-token"));
         store.set_refresh_token("a", Some("newer".to_string())).unwrap();
         assert_eq!(store.refresh_token("a").as_deref(), Some("newer"));
-        assert!(file_text(&dir).contains("newer"));
+        assert!(!file_text(&dir).contains("newer"));
         let _ = fs::remove_dir_all(&dir);
     }
 

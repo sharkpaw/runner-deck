@@ -1547,9 +1547,107 @@ document.getElementById('modalStopBtnFooter').addEventListener('click', function
     });
   });
 
+  let devicesTimer;
+  let deviceLoad = 0;
+  async function fleetRequest(path, method, data) {
+    const res = await fetch('/api/devices' + path, {
+      method: method || 'GET', cache: 'no-store',
+      headers: {'Content-Type': 'application/json'},
+      body: data ? JSON.stringify(data) : undefined
+    });
+    if (!res.ok) throw new Error(t('fleet.failed'));
+    return res.status === 200 || res.status === 201 ? res.json() : null;
+  }
+
+  function node(tag, message, style) {
+    const n = document.createElement(tag);
+    n.textContent = message;
+    if (style) n.className = style;
+    return n;
+  }
+
+  function deviceButton(label, run) {
+    const b = node('button', label, 'btn-neutral');
+    b.type = 'button';
+    b.onclick = async () => {
+      b.disabled = true;
+      try { await run(); }
+      catch (_) { showToast(t('fleet.failed'), 'err'); }
+      finally { b.disabled = false; loadDevices(); }
+    };
+    return b;
+  }
+
+  async function loadDevices() {
+    const turn = ++deviceLoad;
+    try {
+      const devices = await fleetRequest('');
+      if (turn !== deviceLoad) return;
+      const list = document.createDocumentFragment();
+      if (!devices.length) list.append(node('p', t('fleet.empty'), 'card-hint'));
+      for (const d of devices) {
+        const card = node('article', '', 'card');
+        const head = node('div', '', 'fleet-row');
+        const state = d.online ? t('fleet.online') : d.expired ? t('fleet.expired') : d.paired ? t('fleet.offline') : t('fleet.waiting');
+        head.append(node('strong', d.name), node('span', [d.platform, state].filter(Boolean).join(' · ')));
+        head.append(deviceButton(t('fleet.unlink'), async () => {
+          if (!await confirmDialog(t('confirm_remove').replace('{{name}}',d.name))) return;
+          await fleetRequest('/' + d.id, 'DELETE');
+          if (el('pairResult').value.startsWith(d.id + '.')) clearPair();
+        }));
+        card.append(head);
+        (d.runners || []).forEach(r => {
+          const row = node('div', '', 'fleet-row');
+          row.append(node('span', [r.name, r.target].filter(Boolean).join(' · ')),
+            node('span', r.github_busy ? t('badge.busy') : r.running ? t('system.status_online') : t('system.status_offline')));
+          const button = deviceButton(r.running ? t('btn.stop') : t('btn.start'), async () => {
+            if (r.running && !await confirmDialog(t('fleet.stop') + ' ' + d.name + ' / ' + r.name)) return;
+            await fleetRequest('/' + d.id + '/action', 'POST', { runner:r.name, action:r.running ? 'stop' : 'start' });
+            showToast(t('fleet.queued'), 'success');
+          });
+          button.disabled = !d.online || d.pending || r.github_busy || (!r.running && r.status !== 'installed');
+          row.append(button);
+          card.append(row);
+        });
+        if (d.paired && el('pairResult').value.startsWith(d.id + '.')) clearPair();
+        list.append(card);
+      }
+      el('deviceList').replaceChildren(list);
+    } catch (_) { el('deviceList').textContent = t('fleet.failed'); }
+  }
+
+  let pairTimer;
+  function clearPair() {
+    clearTimeout(pairTimer);
+    el('pairResult').value = '';
+    el('pairHelp').hidden = true;
+  }
+  el('pairDevice').onsubmit = async event => {
+    event.preventDefault();
+    const btn = event.target.querySelector('button');
+    btn.disabled = true;
+    try {
+      const data = await fleetRequest('', 'POST', {name:el('deviceName').value.trim()});
+      clearPair();
+      el('pairResult').value = data.pair;
+      el('pairHelp').hidden = false;
+      el('deviceName').value = '';
+      el('pairResult').select();
+      pairTimer = setTimeout(clearPair, 600000);
+      loadDevices();
+    } catch (_) { showToast(t('fleet.failed'), 'err'); }
+    finally { btn.disabled = false; }
+  };
+
   function showView() {
     var hash = location.hash;
-    var view = hash === '#system' ? 'system' : hash === '#events' ? 'events' : hash === '#sessions' ? 'sessions' : 'runners';
+    var view = hash === '#devices' && document.querySelector('[data-view=devices]') ? 'devices' : hash === '#system' ? 'system' : hash === '#events' ? 'events' : hash === '#sessions' ? 'sessions' : 'runners';
+    el('viewDevices').hidden = view !== 'devices';
+    clearInterval(devicesTimer);
+    if (view === 'devices') {
+      loadDevices();
+      devicesTimer = setInterval(loadDevices, 8000);
+    } else clearPair();
     el('viewRunners').hidden = view !== 'runners';
     el('viewSystem').hidden = view !== 'system';
     el('viewEvents').hidden = view !== 'events';

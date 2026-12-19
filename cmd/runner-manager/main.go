@@ -152,6 +152,8 @@ func main() {
 	preflightCancel()
 
 	e := newEchoServer()
+	fleetContext, stopFleet := context.WithCancel(context.Background())
+	go runFleet(fleetContext, e)
 
 	addr := listenAddr(cfg)
 	srv := newHTTPServer(addr, e)
@@ -172,6 +174,7 @@ func main() {
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
 	<-quit
+	stopFleet()
 	log.Println("shutting down...")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -494,6 +497,7 @@ func registerRoutes(e *echo.Echo) {
 	e.POST("/login", loginSubmit)
 	e.POST("/logout", logoutSubmit)
 	registerAuthRoutes(e)
+	registerFleet(e)
 	// Register HEAD too: if only GET is mounted, health-check scripts or proxies sending HEAD to static assets get a 405
 	staticH := staticHandler()
 	e.GET("/static/*", staticH)
