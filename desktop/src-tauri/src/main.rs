@@ -8,6 +8,7 @@ mod tray;
 mod updater;
 mod usage;
 mod vault;
+mod workspace;
 
 use manager::Manager;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -25,7 +26,7 @@ pub struct AppState {
     login_tried: AtomicBool,
     // One attempt per opening, for the same reason.
     resume_tried: AtomicBool,
-    add_runner: AtomicBool,
+    workspace: workspace::Workspace,
     pub quitting: AtomicBool,
 }
 
@@ -70,66 +71,9 @@ fn connections(state: tauri::State<AppState>) -> Connections {
     }
 }
 
-// The local form gets its own window without IPC permissions, independent of the active server.
-fn panel(app: &AppHandle, label: &str, title: &str, url: Url) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
-    let window = if let Some(window) = app.get_webview_window(label) {
-        window
-    } else {
-        WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
-            .title(format!("Runner Deck · {title}"))
-            .inner_size(1240.0, 820.0)
-            .min_inner_size(780.0, 540.0)
-            .on_new_window(|url, _| {
-                open_external(&url);
-                tauri::webview::NewWindowResponse::Deny
-            })
-            .build().map_err(|e| e.to_string())?
-    };
-    let _ = window.unminimize();
-    window.show().and_then(|_| window.set_focus()).map_err(|e| e.to_string())
-}
-
-const SHOW_ADD: &str = r#"(() => {
-    const tab = document.querySelector('[data-view="runners"]');
-    if (tab) tab.click();
-    const input = document.getElementById('githubCommandInput');
-    if (input) {
-        input.closest('.card').scrollIntoView({block: 'start'});
-        input.focus({preventScroll:true});
-    }
-})()"#;
-
-fn local_panel(app: &AppHandle, state: &AppState, add: bool) -> Result<(), String> {
-    state.manager.ensure_started()?;
-    state.manager.wait_ready()?;
-    let port = state.store.lock().unwrap().port;
-    state.login_tried.store(false, Ordering::SeqCst);
-    let url = Url::parse(&format!("http://127.0.0.1:{port}/")).map_err(|e| e.to_string())?;
-    if add {
-        if let Some(window) = app.get_webview_window("local") {
-            if window.url().is_ok_and(|p| p.origin() == url.origin() && p.path() == "/") {
-                window.eval(SHOW_ADD).map_err(|e| e.to_string())?;
-            } else {
-                state.add_runner.store(true, Ordering::SeqCst);
-                window.navigate(url.clone()).map_err(|e| e.to_string())?;
-            }
-        } else {
-            state.add_runner.store(true, Ordering::SeqCst);
-        }
-    }
-    panel(app, "local", if is_turkish() { "Bu Mac" } else { "This Mac" }, url)
-}
-
 #[tauri::command(async)]
-fn open_local(app: AppHandle, state: tauri::State<AppState>, add: Option<bool>) -> Result<(), String> {
-    let add = add.unwrap_or(false);
-    local_panel(&app, &state, add)?;
-    if !add {
-        state.store.lock().unwrap().remember("connections")?;
-    }
-    Ok(())
+fn open_local(app: AppHandle, add: Option<bool>) -> Result<(), String> {
+    workspace::local(&app, add.unwrap_or(false), true, true)
 }
 
 // Can wait minutes for the person to sign in, so it runs off the main thread.
@@ -160,6 +104,7 @@ fn open_server(app: AppHandle, state: tauri::State<AppState>, id: String) -> Res
     };
     state.store.lock().unwrap().remember(&id)?;
     state.resume_tried.store(false, Ordering::SeqCst);
+    state.workspace.after_login.store(true, Ordering::SeqCst);
     window.navigate(target).map_err(|e| e.to_string())?;
     show_main(&app);
     Ok(())
@@ -250,9 +195,10 @@ pub fn show_connections(app: &AppHandle) {
 }
 
 fn open_local_in_background(app: &AppHandle, add: bool) {
+    show_main(app);
     let app = app.clone();
     std::thread::spawn(move || {
-        if let Err(error) = local_panel(&app, &app.state::<AppState>(), add) {
+        if let Err(error) = workspace::local(&app, add, false, !add) {
             eprintln!("Cannot open local Manager: {error}");
             show_connections(&app);
         }
@@ -260,8 +206,9 @@ fn open_local_in_background(app: &AppHandle, add: bool) {
 }
 
 fn stop_runners(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("local") {
-        let _ = window.close();
+    let port = app.state::<AppState>().store.lock().unwrap().port;
+    if main_window(app).is_ok_and(|w| w.url().is_ok_and(|u| u.host_str() == Some("127.0.0.1") && u.port() == Some(port))) {
+        show_connections(app);
     }
     let app = app.clone();
     std::thread::spawn(move || app.state::<AppState>().manager.stop());
@@ -403,32 +350,7 @@ fn main() {
             if payload.event() != PageLoadEvent::Finished {
                 return;
             }
-            let state = webview.state::<AppState>();
-            let (port, password) = {
-                let store = state.store.lock().unwrap();
-                (store.port, store.password.clone())
-            };
-            let url = payload.url();
-            // Only ever sent to our own Manager's login page.
-            let ours = webview.label() == "local" && url.scheme() == "http" && url.host_str() == Some("127.0.0.1") && url.port() == Some(port) && url.path() == "/login";
-            if ours && !state.login_tried.swap(true, Ordering::SeqCst) {
-                let _ = webview.eval(store::login_script(&password));
-            } else if webview.label() == "local" && url.host_str() == Some("127.0.0.1") && url.port() == Some(port) && url.path() == "/" {
-                state.login_tried.store(false, Ordering::SeqCst);
-                if state.add_runner.swap(false, Ordering::SeqCst) {
-                    let _ = webview.eval(SHOW_ADD);
-                }
-            } else if webview.label() == "main" {
-                let active = state.store.lock().unwrap().startup_server();
-                if active.is_some_and(|server| server.origin() == url.origin()) {
-                    if url.path() == "/login" {
-                        resume_session(webview.app_handle(), url);
-                    } else {
-                        state.resume_tried.store(false, Ordering::SeqCst);
-                        let _ = webview.eval(include_str!("local-shortcut.js"));
-                    }
-                }
-            }
+            workspace::loaded(webview, payload.url());
         })
         .setup(|app| {
             let store = Store::load(std::sync::Arc::new(vault::Keychain))?;
@@ -443,7 +365,7 @@ fn main() {
                 link: link::Link::default(),
                 login_tried: AtomicBool::new(false),
                 resume_tried: AtomicBool::new(false),
-                add_runner: AtomicBool::new(false),
+                workspace: workspace::Workspace::default(),
                 quitting: AtomicBool::new(false),
             });
             let state = app.state::<AppState>();
@@ -473,24 +395,23 @@ fn main() {
                 #[cfg(target_os = "macos")]
                 let _ = handle.set_activation_policy(tauri::ActivationPolicy::Accessory);
             }
-            let initial = state.store.lock().unwrap().startup_server()
-                .map(WebviewUrl::External).unwrap_or_else(|| WebviewUrl::App("index.html".into()));
+            let initial = {
+                let store = state.store.lock().unwrap();
+                if store.last == "guest" {
+                    WebviewUrl::App("index.html#guest".into())
+                } else if let Some(server) = store.startup_server() {
+                    state.workspace.after_login.store(true, Ordering::SeqCst);
+                    WebviewUrl::External(server)
+                } else {
+                    WebviewUrl::App("index.html".into())
+                }
+            };
             WebviewWindowBuilder::new(app, "main", initial)
                 .visible(!hidden)
                 .title("Runner Deck")
                 .inner_size(1180.0, 780.0)
                 .min_inner_size(640.0, 515.0)
-                .on_navigation(move |url| {
-                    if url.path() != "/.runner-deck/open-local-form" {
-                        return true;
-                    }
-                    // The only action a remote page may request is showing an empty native local form.
-                    let active = handle.state::<AppState>().store.lock().unwrap().startup_server();
-                    if active.is_some_and(|server| server.origin() == url.origin()) {
-                        open_local_in_background(&handle, true);
-                    }
-                    false
-                })
+                .on_navigation(move |url| workspace::navigation(&handle, url))
                 .on_new_window(|url, _features| {
                     open_external(&url);
                     tauri::webview::NewWindowResponse::Deny

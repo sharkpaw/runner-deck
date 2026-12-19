@@ -13,7 +13,7 @@
       "remote": "Runner Deck sunucusu",
       "remote_hint": "Sunucunuzdaki runner’ları, iş geçmişini ve kaynak kullanımını görüntüleyin.",
       "login": "Sunucuya giriş yap",
-      "guest": "Hesap olmadan devam et",
+      "guest": "Giriş yapmadan devam et",
       "register": "Bu Mac’i runner olarak ekle",
       "saved": "Kayıtlı sunucular",
       "failed": "Bağlantı kurulamadı. Panel adresini ve ağ bağlantınızı kontrol edin.",
@@ -38,7 +38,7 @@
       "remote": "Runner Deck server",
       "remote_hint": "View runners, job history and resource usage on your server.",
       "login": "Sign in to server",
-      "guest": "Continue without an account",
+      "guest": "Continue without signing in",
       "register": "Add this Mac as a runner",
       "saved": "Saved servers",
       "failed": "Check the panel address and your connection.",
@@ -259,5 +259,12 @@
   };
   $('local').onclick = () => run($('local'), () => invoke('open_local', { add: false }));
   $('register').onclick = () => run($('register'), () => invoke('open_local', { add: true }));
-  load().catch(showError);
+  if (location.hash === '#guest') {
+    document.querySelector('main').hidden = true;
+    invoke('open_local', {add:false}).catch(err => {
+      document.querySelector('main').hidden = false;
+      load().catch(showError);
+      showError(err);
+    });
+  } else load().catch(showError);
 })();

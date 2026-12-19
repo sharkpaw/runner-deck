@@ -5,12 +5,19 @@ that means Xcode and iOS builds. The same window can also open the panel of any 
 
 ## Connections
 
-Start without an account to open the local Manager, or enter the HTTPS address of an existing
-Runner Deck server and sign in. The server replaces Connections in the main window and reopens
-on launch. Cmd+K returns to Connections. Cmd+1 opens the local panel alongside the server.
-In Quick Add, choose **Add runner on this Mac** (Cmd+Shift+N) before entering registration
-details. This opens a separate local form and keeps the server panel open. The original form
-still installs on the server. Pairing a computer is separate from registering a GitHub runner.
+Choose **Continue without signing in** to use only this Mac. This choice persists across
+launches and keeps saved servers available under **Connections** (Cmd+K). It does not revoke
+a separately approved device pairing. Disconnect the device under Connections to stop sharing.
+
+Sign in to a server to see **All**, **This Mac** and **Server** in a single window.
+The combined table labels each runner by host. Server summaries are read with the app's
+existing server session. The server never receives the local inventory through this view.
+Use **Manage** on a server row to open its Manager in the same window, then **All** to return.
+System resources and events follow the selected host, using this Mac in the combined view.
+
+Choose **Install on** in Quick Add before entering registration details. The selected host
+owns the form and handles the registration. Switching hosts clears the form after confirmation.
+Cmd+1 selects this Mac and Cmd+Shift+N focuses the local registration form.
 
 The local Manager binds to loopback. Its random password lasts only for the current process.
 The server list lives in `~/.runner-deck/desktop.json`. An optional `~/.runner-deck/server-url.txt`

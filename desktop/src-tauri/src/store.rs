@@ -196,7 +196,7 @@ impl Store {
     }
 
     pub fn remember(&mut self, id: &str) -> Result<(), String> {
-        if id != "connections" && !self.servers.iter().any(|s| s.id == id) {
+        if !matches!(id, "connections" | "guest") && !self.servers.iter().any(|s| s.id == id) {
             return Err("unknown server".into());
         }
         self.last = id.to_owned();
@@ -302,6 +302,11 @@ mod tests {
         store.remove_server(&second.id).unwrap();
         assert!(load().startup_server().is_none());
         store.remember(&first.id).unwrap();
+        store.remember("guest").unwrap();
+        let restored = load();
+        assert_eq!(restored.last, "guest");
+        assert!(restored.startup_server().is_none());
+        assert_eq!(restored.servers.len(), 1);
         store.remember("connections").unwrap();
         assert!(load().startup_server().is_none());
         let _ = fs::remove_dir_all(&dir);
