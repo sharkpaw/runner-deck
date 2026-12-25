@@ -273,6 +273,32 @@ func (r ResourceLimits) Validate() error {
 	return nil
 }
 
+// DefaultMemorySwap returns the memory plus swap total, in bytes, that docker create gives a container
+// with these limits when memory_swap is not set: twice the memory. It returns 0 when that default does
+// not apply, because memory_swap is set or memory is not.
+func (r ResourceLimits) DefaultMemorySwap() int64 {
+	if strings.TrimSpace(r.MemorySwap) != "" {
+		return 0
+	}
+	memory, err := parseDockerSize(r.Memory)
+	if err != nil {
+		return 0
+	}
+	return memory * 2
+}
+
+// SetMemory changes the memory limit. A configured memory_swap belongs to the old amount and is dropped
+// with it, since a total below the new memory would make docker refuse every container. The same amount,
+// also in another unit, keeps it.
+func (r *ResourceLimits) SetMemory(memory string) {
+	before, beforeErr := parseDockerSize(r.Memory)
+	after, afterErr := parseDockerSize(memory)
+	if beforeErr != nil || afterErr != nil || before != after {
+		r.MemorySwap = ""
+	}
+	r.Memory = memory
+}
+
 // parseDockerSize parses Docker's memory format into a byte count, for comparing across units.
 // Accepts a plain byte count or one with a b/k/m/g suffix (case-insensitive), consistent with dockerSizeRe.
 func parseDockerSize(v string) (int64, error) {

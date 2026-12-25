@@ -392,6 +392,37 @@ func TestUpdateResourceLimits(t *testing.T) {
 	}
 }
 
+func TestUpdateResourceLimits_KeepsConfiguredSwapUnlessMemoryChanges(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	orig := ConfigPath
+	ConfigPath = path
+	t.Cleanup(func() { ConfigPath = orig })
+	for _, tc := range []struct{ swap, body, want string }{
+		{"12g", `{"cpus":"2","memory":"8g"}`, "12g"},
+		{"12g", `{"cpus":"4","memory":"8192m","cpu_priority":"low","auto_clean_days":5}`, "12g"},
+		{"-1", `{"cpus":"2","memory":"8g"}`, "-1"},
+		{"12g", `{"cpus":"4","memory":"16g"}`, ""},
+	} {
+		yaml := "runners:\n  base_path: " + dir + "\n  resources: {cpus: \"4\", memory: 8g, memory_swap: \"" + tc.swap + "\"}\n"
+		if err := os.WriteFile(path, []byte(yaml), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPut, "/api/settings/resources", strings.NewReader(tc.body))
+		req.Header.Set("Content-Type", "application/json")
+		if err := UpdateResourceLimits(echo.New().NewContext(req, httptest.NewRecorder())); err != nil {
+			t.Fatalf("%s: %v", tc.body, err)
+		}
+		cfg, err := config.Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cfg.Runners.Resources.MemorySwap; got != tc.want {
+			t.Errorf("swap %s, %s: saved %q, want %q", tc.swap, tc.body, got, tc.want)
+		}
+	}
+}
+
 func TestUpdateResourceLimits_ReportsContainersItCouldNotUpdate(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yaml")

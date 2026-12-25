@@ -523,12 +523,10 @@ func UpdateResourceLimits(c echo.Context) error {
 			cfg.Runners.DiskGuardPercent = req.DiskGuardPercent
 		}
 		cfg.Runners.Resources.CPUs = req.CPUs
-		cfg.Runners.Resources.Memory = req.Memory
+		cfg.Runners.Resources.SetMemory(req.Memory)
 		if req.CPUPriority != "" {
 			cfg.Runners.Resources.CPUPriority = req.CPUPriority
 		}
-		// A swap total below the new memory would make docker refuse every container.
-		cfg.Runners.Resources.MemorySwap = ""
 		return nil
 	}); err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, trf(c, "api.config_save_failed", err))

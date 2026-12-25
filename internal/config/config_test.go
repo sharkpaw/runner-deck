@@ -1398,6 +1398,27 @@ func TestResourcesFor_DropsGlobalSwapWhenMemoryIsOverridden(t *testing.T) {
 	}
 }
 
+func TestSetMemory_KeepsSwapOnlyForTheSameAmount(t *testing.T) {
+	for _, tc := range []struct{ memory, swap, set, want string }{
+		{"8g", "12g", "8g", "12g"},
+		{"8g", "-1", "8g", "-1"},
+		{"8g", "8g", "8192m", "8g"},
+		{"8g", "", "8g", ""},
+		{"4g", "6g", "8g", ""},
+		{"8g", "12g", "4g", ""},
+		{"", "", "4g", ""},
+	} {
+		r := ResourceLimits{Memory: tc.memory, MemorySwap: tc.swap}
+		r.SetMemory(tc.set)
+		if r.Memory != tc.set || r.MemorySwap != tc.want {
+			t.Errorf("%s/%s set to %s = %s/%q, want swap %q", tc.memory, tc.swap, tc.set, r.Memory, r.MemorySwap, tc.want)
+		}
+		if err := r.Validate(); err != nil {
+			t.Errorf("%s/%s set to %s is invalid: %v", tc.memory, tc.swap, tc.set, err)
+		}
+	}
+}
+
 func TestAutoCleanAfter(t *testing.T) {
 	cfg := &Config{}
 	cfg.Runners.BasePath = t.TempDir()

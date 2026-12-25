@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Desktop app for macOS: the Manager runs on your own computer, runners work as normal processes with no Docker, so Xcode and iOS builds work. The same window opens the panels of your servers.
 - Without container mode, runner output is kept in `runner.log`, so logs, job results and work cleanup work there too.
 - Runners get 4 CPUs and 8 GB by default, editable from the panel, globally or per runner, without a restart.
+- Saving limits, or starting a stopped runner, no longer takes away the swap of existing runner containers. Without `memory_swap` they now get the same total as a new container, twice the memory. Containers that lost their swap to an earlier version get it back with the next save or start.
+- Saving the default limits keeps a configured `memory_swap` as long as the memory amount stays the same.
 - CPU priority (normal, low, lowest) for all runners or per runner, so CI gives way to other apps on the server when the CPU is full. Applied without a restart, also to the `services:` and `container:` containers of a job. The default stays normal (`runners.resources.cpu_priority`).
 - Warnings when a runner hits its memory or CPU limit.
 - Activity log: starts, stops, job results, memory kills and errors, kept with their times.

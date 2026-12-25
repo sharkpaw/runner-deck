@@ -154,7 +154,7 @@ func TestUpdateContainerLimits(t *testing.T) {
 		out, _ := os.ReadFile(calls)
 		return out, err
 	}
-	if out, err := run("exit 0"); err != nil || !strings.Contains(string(out), "--memory-swap 4g") {
+	if out, err := run("exit 0"); err != nil || !strings.Contains(string(out), "--memory-swap 8589934592 ") {
 		t.Fatalf("out=%q err=%v", out, err)
 	}
 	if _, err := run("echo refused; exit 1"); err == nil || !strings.Contains(err.Error(), "refused") {
