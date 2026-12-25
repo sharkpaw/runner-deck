@@ -269,10 +269,12 @@ func resourceUpdateArgs(containerName string, limits config.ResourceLimits) []st
 	if len(args) == 0 {
 		return nil
 	}
-	// docker refuses a new memory limit on a container with a different swap total, including an
-	// unlimited container, unless both change together.
-	if strings.TrimSpace(limits.Memory) != "" && strings.TrimSpace(limits.MemorySwap) == "" {
-		args = append(args, "--memory-swap", strings.TrimSpace(limits.Memory))
+	// docker refuses a memory limit above the container's current memory plus swap total, which is 0 on
+	// an unlimited container, unless the total changes in the same call. docker create fills in a default
+	// total but docker update does not, so send the one a new container would get; the memory itself as
+	// the total would take the container's swap away. A host without swap accounting ignores the value.
+	if total := limits.DefaultMemorySwap(); total > 0 {
+		args = append(args, "--memory-swap", strconv.FormatInt(total, 10))
 	}
 	return append(append([]string{"update"}, args...), containerName)
 }

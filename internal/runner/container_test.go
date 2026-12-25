@@ -254,6 +254,27 @@ func TestResourceUpdateArgs(t *testing.T) {
 	}
 }
 
+func TestResourceUpdateArgs_SwapTotal(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		limits config.ResourceLimits
+		want   string
+	}{
+		{"docker's default for a new container", config.ResourceLimits{Memory: "8g"}, "update --memory 8g --memory-swap 17179869184 a"},
+		{"fractions and spaces", config.ResourceLimits{Memory: " 1.5G "}, "update --memory 1.5G --memory-swap 3221225472 a"},
+		{"plain bytes", config.ResourceLimits{Memory: "536870912"}, "update --memory 536870912 --memory-swap 1073741824 a"},
+		{"configured total", config.ResourceLimits{Memory: "4g", MemorySwap: "6g"}, "update --memory 4g --memory-swap 6g a"},
+		{"swap switched off", config.ResourceLimits{Memory: "4g", MemorySwap: "4g"}, "update --memory 4g --memory-swap 4g a"},
+		{"unlimited swap", config.ResourceLimits{Memory: "4g", MemorySwap: "-1"}, "update --memory 4g --memory-swap -1 a"},
+		{"no memory limit", config.ResourceLimits{CPUs: "2"}, "update --cpus 2 a"},
+		{"memory 0 leaves the container as it is", config.ResourceLimits{Memory: "0"}, "update --memory 0 a"},
+	} {
+		if got := strings.Join(resourceUpdateArgs("a", tc.limits), " "); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestEnsureAgentToken_GeneratesAndReuses(t *testing.T) {
 	dir := t.TempDir()
 	first, err := EnsureAgentToken(dir)
