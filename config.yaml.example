@@ -58,5 +58,6 @@ runners:
     #     memory: 4g         # --memory
     #     memory_swap: 4g    # --memory-swap, needs memory set; equal to memory disables swap
     #     pids_limit: 512    # --pids-limit, -1 for unlimited
+    #     cpu_priority: low  # normal | low | lowest: gives way to other containers when the CPU is full
     # Changes reach existing containers too (applied with docker update on start); clearing a limit
     # needs the container rebuilt.

@@ -259,6 +259,8 @@ func (w *Watcher) Pass(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	// First, because a job container is worth slowing down only while its job runs.
+	lowerJobContainers(ctx, cfg)
 	seen := make(map[string]bool, len(cfg.Runners.Items))
 	active := map[string]string{}
 	for _, info := range runner.List(cfg) {

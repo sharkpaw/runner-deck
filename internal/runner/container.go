@@ -223,7 +223,7 @@ func runnerCreateArgs(containerName, mountSrc, network, img, jobBackend, dindHos
 // so the config also applies to existing containers without deleting and recreating them.
 // If no limits are configured, nothing is done, keeping behavior the same as the old version.
 func applyResourceLimitsToExisting(ctx context.Context, containerName string, limits config.ResourceLimits) {
-	updateArgs := resourceUpdateArgs(containerName, limits)
+	updateArgs := withPriorityReset(ctx, resourceUpdateArgs(containerName, limits), containerName, limits)
 	if updateArgs == nil {
 		return
 	}
@@ -244,7 +244,16 @@ func UpdateContainerLimits(ctx context.Context, cfg *config.Config, runnerName s
 	if err != nil || !exists {
 		return err
 	}
-	out, err := dockerCmd(ctx, resourceUpdateArgs(ContainerName(runnerName), cfg.ResourcesFor(runnerName))...)
+	limits := cfg.ResourcesFor(runnerName)
+	// Someone just saved settings that show "normal", so an older value on the container has to go.
+	if strings.TrimSpace(limits.CPUPriority) == "" {
+		limits.CPUPriority = config.CPUPriorityNormal
+	}
+	updateArgs := withPriorityReset(ctx, resourceUpdateArgs(ContainerName(runnerName), limits), ContainerName(runnerName), limits)
+	if updateArgs == nil {
+		return nil
+	}
+	out, err := dockerCmd(ctx, updateArgs...)
 	if err != nil {
 		if msg := strings.TrimSpace(string(out)); msg != "" {
 			return fmt.Errorf("%s", msg)
@@ -266,6 +275,30 @@ func resourceUpdateArgs(containerName string, limits config.ResourceLimits) []st
 		args = append(args, "--memory-swap", strings.TrimSpace(limits.Memory))
 	}
 	return append(append([]string{"update"}, args...), containerName)
+}
+
+// withPriorityReset adds the flag that takes a container back to normal CPU priority. It is needed
+// because docker update reads "no --cpu-shares", and also 0, as "keep the current value".
+//
+// Only a container that has a value of its own gets the flag: on cgroup v2 an older runc turns an
+// explicit 1024 into a lower weight than a container without shares has.
+func withPriorityReset(ctx context.Context, updateArgs []string, containerName string, limits config.ResourceLimits) []string {
+	if strings.TrimSpace(limits.CPUPriority) != config.CPUPriorityNormal {
+		return updateArgs
+	}
+	out, err := dockerCmd(ctx, "inspect", "--format", "{{.HostConfig.CpuShares}}", containerName)
+	if err != nil {
+		return updateArgs
+	}
+	shares, err := strconv.Atoi(strings.TrimSpace(string(out)))
+	if err != nil || shares == 0 || shares == config.DefaultCPUShares {
+		return updateArgs
+	}
+	reset := []string{"update", "--cpu-shares", strconv.Itoa(config.DefaultCPUShares)}
+	if len(updateArgs) == 0 {
+		return append(reset, containerName)
+	}
+	return append(reset, updateArgs[1:]...)
 }
 
 // StartRunnerContainer creates and starts the container if it doesn't exist, or starts it if it does; on create, mounts installDir to /runner.

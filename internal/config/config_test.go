@@ -1427,3 +1427,55 @@ func TestDiskGuardAt(t *testing.T) {
 		}
 	}
 }
+
+func TestCPUPriority_DefaultOverrideAndRejection(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	load := func(resources, item string) (*Config, error) {
+		t.Helper()
+		yaml := "runners:\n  base_path: " + filepath.Dir(path) + "\n" + resources +
+			"  items:\n    - {name: a, target_type: repo, target: o/r" + item + "}\n"
+		if err := os.WriteFile(path, []byte(yaml), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return Load(path)
+	}
+	cases := []struct {
+		name, resources, item string
+		shares                int
+	}{
+		{"config without the field stays normal", "", "", 0},
+		{"normal needs no flag", "  resources: {cpu_priority: normal}\n", "", 0},
+		{"low", "  resources: {cpu_priority: low}\n", "", 128},
+		{"lowest", "  resources: {cpu_priority: lowest}\n", "", 32},
+		{"runner lowers itself", "", ", cpu_priority: low", 128},
+		{"runner opts out", "  resources: {cpu_priority: lowest}\n", ", cpu_priority: normal", 0},
+	}
+	for _, tc := range cases {
+		cfg, err := load(tc.resources, tc.item)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		limits := cfg.ResourcesFor("a")
+		if got := limits.CPUShares(); got != tc.shares {
+			t.Errorf("%s: shares = %d, want %d", tc.name, got, tc.shares)
+		}
+		if got := strings.Contains(strings.Join(limits.Args(), " "), "--cpu-shares"); got != (tc.shares > 0) {
+			t.Errorf("%s: args = %v", tc.name, limits.Args())
+		}
+	}
+	for _, bad := range [][2]string{{"  resources: {cpu_priority: high}\n", ""}, {"", ", cpu_priority: \"128\""}} {
+		if _, err := load(bad[0], bad[1]); err == nil || !strings.Contains(err.Error(), "cpu_priority") {
+			t.Errorf("%v must be refused at load, got: %v", bad, err)
+		}
+	}
+	// Saving other settings must not turn "nobody chose" into a choice.
+	if _, err := load("", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := LoadAndSave(path, func(*Config) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if saved, _ := os.ReadFile(path); strings.Contains(string(saved), "cpu_priority") {
+		t.Errorf("written without being set:\n%s", saved)
+	}
+}

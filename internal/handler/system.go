@@ -83,6 +83,8 @@ type SystemOthers struct {
 type SystemLimits struct {
 	CPUs   string `json:"cpus"`
 	Memory string `json:"memory"`
+	// normal, low or lowest. Empty in a request leaves the value as it is.
+	CPUPriority string `json:"cpu_priority,omitempty"`
 	// Nil in a request leaves the value as it is.
 	AutoCleanDays    *int `json:"auto_clean_days,omitempty"`
 	DiskGuardPercent *int `json:"disk_guard_percent,omitempty"`
@@ -390,7 +392,11 @@ func buildSystemRunners(cfg *config.Config, list []runner.RunnerInfo, stats []co
 
 func systemLimitsOf(cfg *config.Config) SystemLimits {
 	days, guard := cfg.AutoCleanAfter(), cfg.DiskGuardAt()
-	return SystemLimits{CPUs: cfg.Runners.Resources.CPUs, Memory: cfg.Runners.Resources.Memory, AutoCleanDays: &days, DiskGuardPercent: &guard}
+	priority := cfg.Runners.Resources.CPUPriority
+	if priority == "" {
+		priority = config.CPUPriorityNormal
+	}
+	return SystemLimits{CPUs: cfg.Runners.Resources.CPUs, Memory: cfg.Runners.Resources.Memory, CPUPriority: priority, AutoCleanDays: &days, DiskGuardPercent: &guard}
 }
 
 func collectSystem(cfg *config.Config, list []runner.RunnerInfo) SystemResponse {
@@ -499,10 +505,11 @@ func UpdateResourceLimits(c echo.Context) error {
 	}
 	req.CPUs = strings.TrimSpace(req.CPUs)
 	req.Memory = strings.TrimSpace(req.Memory)
+	req.CPUPriority = strings.TrimSpace(req.CPUPriority)
 	if req.CPUs == "" || req.Memory == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, tr(c, "api.limits_required"))
 	}
-	if err := (config.ResourceLimits{CPUs: req.CPUs, Memory: req.Memory}).Validate(); err != nil {
+	if err := (config.ResourceLimits{CPUs: req.CPUs, Memory: req.Memory, CPUPriority: req.CPUPriority}).Validate(); err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
 	}
 	if d := req.AutoCleanDays; d != nil && (*d < 0 || *d > config.MaxAutoCleanDays) {
@@ -517,13 +524,20 @@ func UpdateResourceLimits(c echo.Context) error {
 		}
 		cfg.Runners.Resources.CPUs = req.CPUs
 		cfg.Runners.Resources.Memory = req.Memory
+		if req.CPUPriority != "" {
+			cfg.Runners.Resources.CPUPriority = req.CPUPriority
+		}
 		// A swap total below the new memory would make docker refuse every container.
 		cfg.Runners.Resources.MemorySwap = ""
 		return nil
 	}); err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, trf(c, "api.config_save_failed", err))
 	}
-	recordEvent("", eventlog.LevelInfo, "limits_updated", req.CPUs+" CPU / "+req.Memory)
+	detail := req.CPUs + " CPU / " + req.Memory
+	if req.CPUPriority != "" {
+		detail += " / cpu_priority " + req.CPUPriority
+	}
+	recordEvent("", eventlog.LevelInfo, "limits_updated", detail)
 	cfg, err := getConfig(c)
 	if err != nil {
 		return err

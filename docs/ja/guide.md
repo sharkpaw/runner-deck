@@ -149,6 +149,7 @@ mkdir -p config && cp config.yaml.example config/config.yaml
 | `runners.items[].container_image` | Runner ごとのイメージ上書き（コンテナモード）。空ならグローバル値 | 空 |
 | `runners.items[].job_docker_backend` | Runner ごとの Docker バックエンド上書き（コンテナモード）。空ならグローバル値 | 空 |
 | `runners.resources` | Runner コンテナのリソース上限（`cpus` / `memory` / `memory_swap` / `pids_limit`）。`docker create` に渡すほか、起動時に `docker update` で既存コンテナにも適用します | 空（無制限） |
+| `runners.resources.cpu_priority` | CPU に空きがないときの優先度: `normal`、`low`（CPU shares 128）、`lowest`（32）。稼働中のコンテナに再起動なしで反映されます。`host-socket` のジョブの `services:` と `container:` のコンテナにも、独自の shares がなければ約 20 秒以内に反映されます。ジョブ自身が起動するコンテナやビルドは対象外です。ワークフローで `--cpu-shares`、Compose の `cpu_shares`、Buildx ドライバーオプション `cpu-shares` を、`dind` では DinD サービスに `cpu_shares` を設定してください。システムリソースで変更でき、`items[].cpu_priority` で Runner ごとに上書きできます | `normal` |
 | `runners.auto_clean_days` | ジョブがない日数を超えるとランナーの作業ディレクトリを整理します。`0` でオフ。システムリソースで変更可能 | `3` |
 | `runners.disk_guard_percent` | ディスク使用率がこの値に達すると、サーバー全体のタグなしイメージと古いビルドキャッシュを削除します。`0` でオフ。システムリソースで変更可能 | `85` |
 

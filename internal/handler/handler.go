@@ -774,6 +774,8 @@ type UpdateRunnerRequest struct {
 	Labels     []string `json:"labels"`
 	CPUs       string   `json:"cpus"`
 	Memory     string   `json:"memory"`
+	// Empty uses the default, like CPUs and Memory.
+	CPUPriority string `json:"cpu_priority"`
 }
 
 // UpdateRunner updates a runner's config (PUT /api/runners/:name); the name cannot change and must match the directory
@@ -829,7 +831,8 @@ func UpdateRunner(c echo.Context) error {
 		item.Labels = req.Labels
 		item.CPUs = strings.TrimSpace(req.CPUs)
 		item.Memory = strings.TrimSpace(req.Memory)
-		if err := (config.ResourceLimits{CPUs: item.CPUs, Memory: item.Memory}).Validate(); err != nil {
+		item.CPUPriority = strings.TrimSpace(req.CPUPriority)
+		if err := (config.ResourceLimits{CPUs: item.CPUs, Memory: item.Memory, CPUPriority: item.CPUPriority}).Validate(); err != nil {
 			return echo.NewHTTPError(http.StatusBadRequest, err.Error())
 		}
 		cfg.Runners.Items[idx] = item

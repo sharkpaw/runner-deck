@@ -149,6 +149,7 @@ mkdir -p config && cp config.yaml.example config/config.yaml
 | `runners.items[].container_image` | 按 Runner 覆盖容器镜像（仅容器模式），留空回落全局 | 空 |
 | `runners.items[].job_docker_backend` | 按 Runner 覆盖 Job Docker 后端（仅容器模式），留空回落全局 | 空 |
 | `runners.resources` | Runner 容器资源上限（`cpus` / `memory` / `memory_swap` / `pids_limit`），透传给 `docker create`；启动时通过 `docker update` 对存量容器同样生效 | 空（不限制） |
+| `runners.resources.cpu_priority` | CPU 占满时的优先级：`normal`、`low`（CPU shares 128）或 `lowest`（32）。无需重启即可作用于运行中的容器；对 `host-socket` 作业的 `services:` 与 `container:` 容器，若未自行设置 shares，约 20 秒内生效。作业自行启动的容器和构建不在范围内：请在工作流中设置 `--cpu-shares`、Compose 的 `cpu_shares` 或 Buildx 驱动选项 `cpu-shares`，使用 `dind` 时在 DinD 服务上设置 `cpu_shares`。可在系统资源页修改；可用 `items[].cpu_priority` 按 Runner 覆盖 | `normal` |
 | `runners.auto_clean_days` | Runner 连续多少天没有作业后清理其工作目录；`0` 为关闭。可在系统资源页修改 | `3` |
 | `runners.disk_guard_percent` | 磁盘使用率达到该百分比时，删除整台服务器上未打标签的镜像和旧构建缓存；`0` 为关闭。可在系统资源页修改 | `85` |
 
