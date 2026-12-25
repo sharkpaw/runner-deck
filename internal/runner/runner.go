@@ -44,6 +44,7 @@ type RunnerInfo struct {
 	Labels                []string   `json:"labels"`
 	CPUs                  string     `json:"cpus,omitempty"`
 	Memory                string     `json:"memory,omitempty"`
+	CPUPriority           string     `json:"cpu_priority,omitempty"`
 	Status                Status     `json:"status"`
 	InstallDir            string     `json:"install_dir"`
 	Running               bool       `json:"running"`                      // Whether the process is running
@@ -102,14 +103,15 @@ func GetByName(cfg *config.Config, name string) *RunnerInfo {
 		}
 		installDir := item.InstallPath(cfg.Runners.BasePath)
 		info := &RunnerInfo{
-			Name:       item.Name,
-			Path:       item.Path,
-			CPUs:       item.CPUs,
-			Memory:     item.Memory,
-			TargetType: item.TargetType,
-			Target:     item.Target,
-			Labels:     append([]string(nil), item.Labels...),
-			InstallDir: installDir,
+			Name:        item.Name,
+			Path:        item.Path,
+			CPUs:        item.CPUs,
+			Memory:      item.Memory,
+			CPUPriority: item.CPUPriority,
+			TargetType:  item.TargetType,
+			Target:      item.Target,
+			Labels:      append([]string(nil), item.Labels...),
+			InstallDir:  installDir,
 		}
 		if cfg.Runners.ContainerMode {
 			info.JobDockerBackend = cfg.Runners.JobDockerBackend
@@ -140,14 +142,15 @@ func List(cfg *config.Config) []RunnerInfo {
 	for _, item := range cfg.Runners.Items {
 		installDir := item.InstallPath(base)
 		info := RunnerInfo{
-			Name:       item.Name,
-			Path:       item.Path,
-			CPUs:       item.CPUs,
-			Memory:     item.Memory,
-			TargetType: item.TargetType,
-			Target:     item.Target,
-			Labels:     append([]string(nil), item.Labels...),
-			InstallDir: installDir,
+			Name:        item.Name,
+			Path:        item.Path,
+			CPUs:        item.CPUs,
+			Memory:      item.Memory,
+			CPUPriority: item.CPUPriority,
+			TargetType:  item.TargetType,
+			Target:      item.Target,
+			Labels:      append([]string(nil), item.Labels...),
+			InstallDir:  installDir,
 		}
 		if cfg.Runners.ContainerMode {
 			info.JobDockerBackend = cfg.Runners.JobDockerBackend

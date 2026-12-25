@@ -149,6 +149,7 @@ mkdir -p config && cp config.yaml.example config/config.yaml
 | `runners.items[].container_image` | Runner별 이미지 재정의(컨테이너 모드), 비우면 전역값 | 비움 |
 | `runners.items[].job_docker_backend` | Runner별 Docker 백엔드 재정의(컨테이너 모드), 비우면 전역값 | 비움 |
 | `runners.resources` | Runner 컨테이너 리소스 상한(`cpus` / `memory` / `memory_swap` / `pids_limit`), `docker create`로 전달하며 시작 시 `docker update`로 기존 컨테이너에도 적용 | 비움(무제한) |
+| `runners.resources.cpu_priority` | CPU가 가득 찼을 때의 우선순위: `normal`, `low`(CPU shares 128), `lowest`(32). 실행 중인 컨테이너에 재시작 없이 적용되며, `host-socket` 작업의 `services:`와 `container:` 컨테이너에도 자체 shares가 없으면 약 20초 안에 적용됩니다. 작업이 직접 시작한 컨테이너와 빌드는 포함되지 않습니다. 워크플로에서 `--cpu-shares`, Compose `cpu_shares`, Buildx 드라이버 옵션 `cpu-shares`를 설정하고, `dind`는 DinD 서비스에 `cpu_shares`를 설정하세요. 시스템 리소스에서 변경 가능하며 `items[].cpu_priority`로 Runner별로 재정의할 수 있습니다 | `normal` |
 | `runners.auto_clean_days` | 작업이 없는 기간(일)이 지나면 러너의 작업 디렉터리를 정리합니다. `0`은 끔. 시스템 리소스에서 변경 가능 | `3` |
 | `runners.disk_guard_percent` | 디스크 사용률이 이 값에 이르면 서버 전체의 태그 없는 이미지와 오래된 빌드 캐시를 삭제합니다. `0`은 끔. 시스템 리소스에서 변경 가능 | `85` |
 

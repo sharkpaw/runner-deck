@@ -176,6 +176,35 @@ type ResourceLimits struct {
 	Memory     string `yaml:"memory,omitempty"`      // --memory, e.g. "4g", "512m"
 	MemorySwap string `yaml:"memory_swap,omitempty"` // --memory-swap, e.g. "4g"; set to "-1" for unlimited swap
 	PidsLimit  int    `yaml:"pids_limit,omitempty"`  // --pids-limit; positive values apply, -1 means unlimited
+	// CPUPriority is normal, low or lowest: who gives way when the CPU is full. Empty means normal,
+	// and also that nobody has chosen yet, so a value set by hand on a container is left alone.
+	CPUPriority string `yaml:"cpu_priority,omitempty"`
+}
+
+// The accepted values of cpu_priority.
+const (
+	CPUPriorityNormal = "normal"
+	CPUPriorityLow    = "low"
+	CPUPriorityLowest = "lowest"
+)
+
+// DefaultCPUShares is what a container without --cpu-shares gets.
+const DefaultCPUShares = 1024
+
+// CPUShares returns the --cpu-shares value of the priority, or 0 for normal, which needs no flag.
+//
+// Shares only count while the CPU is full; an idle machine still gives a runner all it asks for.
+// lowest is 32 and not Docker's minimum of 2: at 2 a runner next to busy apps gets about 1% of the
+// CPU, and a runner that cannot answer GitHub in time loses its job.
+func (r ResourceLimits) CPUShares() int {
+	switch strings.TrimSpace(r.CPUPriority) {
+	case CPUPriorityLow:
+		return 128
+	case CPUPriorityLowest:
+		return 32
+	default:
+		return 0
+	}
 }
 
 // dockerCPUsRe matches the positive numbers docker --cpus accepts (e.g. 2, 1.5, 0.25)
@@ -199,6 +228,9 @@ func (r ResourceLimits) Args() []string {
 	if r.PidsLimit != 0 {
 		args = append(args, "--pids-limit", strconv.Itoa(r.PidsLimit))
 	}
+	if shares := r.CPUShares(); shares > 0 {
+		args = append(args, "--cpu-shares", strconv.Itoa(shares))
+	}
 	return args
 }
 
@@ -219,6 +251,11 @@ func (r ResourceLimits) Validate() error {
 	}
 	if r.PidsLimit < -1 {
 		return fmt.Errorf("runners.resources.pids_limit must be a positive number, or -1 for unlimited, got %d", r.PidsLimit)
+	}
+	switch strings.TrimSpace(r.CPUPriority) {
+	case "", CPUPriorityNormal, CPUPriorityLow, CPUPriorityLowest:
+	default:
+		return fmt.Errorf("runners.resources.cpu_priority must be normal, low or lowest, got %q", r.CPUPriority)
 	}
 	memory := strings.TrimSpace(r.Memory)
 	swap := strings.TrimSpace(r.MemorySwap)
@@ -271,6 +308,8 @@ type RunnerItem struct {
 	// Overrides runners.resources for this runner; empty fields use the global value.
 	CPUs   string `yaml:"cpus,omitempty"`
 	Memory string `yaml:"memory,omitempty"` // Custom labels
+	// normal | low | lowest
+	CPUPriority string `yaml:"cpu_priority,omitempty"`
 
 	// The following apply only in container mode; if left empty, fall back to the global config of the same name under runners.
 	// Different projects on one machine often need different toolchains (e.g. Flutter+Android vs Node),
@@ -289,7 +328,7 @@ func (c *Config) FindItem(name string) (RunnerItem, bool) {
 	return RunnerItem{}, false
 }
 
-// ResourcesFor returns the limits this Runner actually uses: its own CPUs and Memory when set,
+// ResourcesFor returns the limits this Runner actually uses: its own CPUs, Memory and CPUPriority when set,
 // otherwise runners.resources.
 func (c *Config) ResourcesFor(runnerName string) ResourceLimits {
 	limits := c.Runners.Resources
@@ -301,6 +340,9 @@ func (c *Config) ResourcesFor(runnerName string) ResourceLimits {
 			limits.Memory = v
 			// A global swap total smaller than this runner's memory would make docker refuse it.
 			limits.MemorySwap = ""
+		}
+		if v := strings.TrimSpace(item.CPUPriority); v != "" {
+			limits.CPUPriority = v
 		}
 	}
 	return limits
@@ -520,7 +562,7 @@ func Validate(c *Config) error {
 		}
 	}
 	for i, item := range c.Runners.Items {
-		if err := (ResourceLimits{CPUs: item.CPUs, Memory: item.Memory}).Validate(); err != nil {
+		if err := (ResourceLimits{CPUs: item.CPUs, Memory: item.Memory, CPUPriority: item.CPUPriority}).Validate(); err != nil {
 			return fmt.Errorf("runners.items[%d]: %w", i, err)
 		}
 		name := strings.TrimSpace(item.Name)

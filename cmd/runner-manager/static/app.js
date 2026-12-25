@@ -680,6 +680,7 @@ function openModal(mode, name) {
         document.getElementById('eTarget').value = data.target || '';
         document.getElementById('eCpus').value = data.cpus || '';
         document.getElementById('eMemory').value = data.memory || '';
+        document.getElementById('eCpuPriority').value = data.cpu_priority || '';
         document.getElementById('eLabelsStr').value = Array.isArray(data.labels) ? data.labels.join(', ') : (data.labels || '');
       })
       .catch(() => { modalMsg.textContent = t('msg.load_failed'); modalMsg.style.display = 'block'; modalMsg.className = 'msg err'; });
@@ -725,7 +726,8 @@ document.getElementById('modalSaveBtn').addEventListener('click', async () => {
     target: document.getElementById('eTarget').value.trim(),
     labels: labels,
     cpus: document.getElementById('eCpus').value.trim(),
-    memory: document.getElementById('eMemory').value.trim()
+    memory: document.getElementById('eMemory').value.trim(),
+    cpu_priority: document.getElementById('eCpuPriority').value
   };
   modalMsg.style.display = 'none';
   try {
@@ -1334,13 +1336,15 @@ document.getElementById('modalStopBtnFooter').addEventListener('click', function
     el('sysMemSub').textContent = tfill('system.others_sub', { value: fmtBytes(data.others.mem_bytes) });
     var cpusInput = el('limitCpus');
     var memoryInput = el('limitMemory');
-    if (data.limits && document.activeElement !== cpusInput && document.activeElement !== memoryInput && document.activeElement !== el('limitAutoClean') && document.activeElement !== el('limitDiskGuard') && !limitsDirty) {
+    if (data.limits && document.activeElement !== cpusInput && document.activeElement !== memoryInput && document.activeElement !== el('limitAutoClean') && document.activeElement !== el('limitDiskGuard') && document.activeElement !== el('limitCpuPriority') && !limitsDirty) {
       cpusInput.value = data.limits.cpus || '';
       memoryInput.value = data.limits.memory || '';
+      el('limitCpuPriority').value = data.limits.cpu_priority || 'normal';
       el('limitAutoClean').value = data.limits.auto_clean_days;
-      // CPU, memory and the disk guard act on containers; process runners have neither.
-      ['limitCpus', 'limitMemory', 'limitDiskGuard'].forEach(function (id) { el(id).parentElement.hidden = !data.container_mode; });
+      // CPU, memory, the CPU priority and the disk guard act on containers; process runners have none.
+      ['limitCpus', 'limitMemory', 'limitCpuPriority', 'limitDiskGuard'].forEach(function (id) { el(id).parentElement.hidden = !data.container_mode; });
       el('limitsForm').querySelectorAll('.limits-hint')[1].hidden = !data.container_mode;
+      el('limitPriorityHint').hidden = !data.container_mode;
       el('limitDiskGuard').value = data.limits.disk_guard_percent;
     }
     renderRunners(data);
@@ -1391,7 +1395,7 @@ document.getElementById('modalStopBtnFooter').addEventListener('click', function
     fetch('/api/settings/resources', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cpus: el('limitCpus').value.trim(), memory: el('limitMemory').value.trim(), auto_clean_days: parseInt(el('limitAutoClean').value, 10), disk_guard_percent: parseInt(el('limitDiskGuard').value, 10) })
+      body: JSON.stringify({ cpus: el('limitCpus').value.trim(), memory: el('limitMemory').value.trim(), cpu_priority: el('limitCpuPriority').value, auto_clean_days: parseInt(el('limitAutoClean').value, 10), disk_guard_percent: parseInt(el('limitDiskGuard').value, 10) })
     })
       .then(function (res) { return res.json().catch(function () { return {}; }).then(function (body) { return { ok: res.ok, body: body }; }); })
       .then(function (r) {

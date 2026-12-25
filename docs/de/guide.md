@@ -149,6 +149,7 @@ mkdir -p config && cp config.yaml.example config/config.yaml
 | `runners.items[].container_image` | Image-Override pro Runner (Containermodus); leer = globaler Wert | leer |
 | `runners.items[].job_docker_backend` | Docker-Backend-Override pro Runner (Containermodus); leer = globaler Wert | leer |
 | `runners.resources` | Ressourcenlimits der Runner-Container (`cpus` / `memory` / `memory_swap` / `pids_limit`), an `docker create` durchgereicht und beim Start via `docker update` auch auf bestehende Container angewendet | leer (unbegrenzt) |
+| `runners.resources.cpu_priority` | Wer bei ausgelasteter CPU zurücksteht: `normal`, `low` (128 CPU-Shares) oder `lowest` (32). Wirkt auf laufende Container ohne Neustart und innerhalb von etwa 20 Sekunden auf die `services:`- und `container:`-Container eines `host-socket`-Jobs, sofern sie keine eigenen Shares haben. Container und Builds, die ein Job selbst startet, sind nicht erfasst: im Workflow `--cpu-shares`, in Compose `cpu_shares` oder die Buildx-Treiberoption `cpu-shares` setzen, bei `dind` `cpu_shares` am DinD-Dienst. Unter Systemressourcen änderbar; pro Runner mit `items[].cpu_priority` überschreibbar | `normal` |
 | `runners.auto_clean_days` | Tage ohne Job, bevor das Arbeitsverzeichnis eines Runners bereinigt wird; `0` schaltet es ab. Unter Systemressourcen änderbar | `3` |
 | `runners.disk_guard_percent` | Festplattennutzung in Prozent, ab der Images ohne Tag und alter Build-Cache auf dem ganzen Server gelöscht werden; `0` schaltet es ab. Unter Systemressourcen änderbar | `85` |
 
